@@ -20,6 +20,9 @@ services:
       DATABASE_URL: postgresql+psycopg://tracking:${DB_PASSWORD}@db:5432/tracking
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
       ORG_TIMEZONE: ${ORG_TIMEZONE:-Asia/Kolkata}
+      # Without a value these are taken from .env, or left at the API's default.
+      MAP_TILE_URL:
+      MAP_ATTRIBUTION:
     depends_on:
       db: { condition: service_healthy }
 
@@ -29,6 +32,11 @@ services:
     ports: ["8000:8000"]
     depends_on:
       migrate: { condition: service_completed_successfully }
+
+  web:
+    build: ./web
+    ports: ["8080:8080"]
+    depends_on: [api]
 
   interruption-checker:
     build: ./backend

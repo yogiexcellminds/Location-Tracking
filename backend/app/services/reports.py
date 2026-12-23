@@ -1,0 +1,366 @@
+"""Queries behind the portal's tables. Screens and exports share them, so their figures agree.
+
+Each function takes `who`, the engineers the user may see (services/scope.py).
+"""
+
+from datetime import UTC, date, datetime, timedelta
+
+from sqlalchemy import (
+    Date,
+    Select,
+    String,
+    and_,
+    case,
+    cast,
+    func,
+    literal,
+    null,
+    or_,
+    select,
+    union_all,
+)
+
+from app.config import get_settings
+from app.models import (
+    AppErrorLog,
+    DailySummary,
+    Device,
+    DeviceEvent,
+    Engineer,
+    GpsPoint,
+    Region,
+    TrackingAlert,
+    TrackingSession,
+    User,
+)
+from app.services.days import day_start, today
+from app.services.policy import TrackingPolicy
+
+_PERSON = (
+    Engineer.engineer_id,
+    User.display_name.label("engineer"),
+    Engineer.employee_code,
+    Region.region_name.label("region"),
+)
+_DEVICE = func.concat(Device.manufacturer, " ", Device.model).label("device")
+
+
+def _people(query: Select, link=None) -> Select:
+    """Join name and region; `link` is the engineer_id column of the table already selected."""
+    if link is not None:
+        query = query.join(Engineer, Engineer.engineer_id == link)
+    return query.join(User, User.user_id == Engineer.user_id).outerjoin(
+        Region, Region.region_id == Engineer.region_id
+    )
+
+
+def _between(column, first: date | None, last: date | None):
+    conditions = []
+    if first:
+        conditions.append(column >= day_start(first))
+    if last:
+        conditions.append(column < day_start(last + timedelta(days=1)))
+    return and_(True, *conditions)
+
+
+def month_range(month: str) -> tuple[date, date]:
+    first = date.fromisoformat(f"{month}-01")
+    return first, (first + timedelta(days=32)).replace(day=1) - timedelta(days=1)
+
+
+def devices(who: Select, policy: TrackingPolicy) -> Select:
+    """One row per active engineer and phone; an engineer without a phone still has a row."""
+    recent = datetime.now(UTC) - timedelta(seconds=policy.heartbeat_timeout_seconds)
+    in_session = (
+        select(TrackingSession.session_id)
+        .where(
+            TrackingSession.device_id == Device.device_id,
+            TrackingSession.engineer_id == Engineer.engineer_id,
+            TrackingSession.status == "ACTIVE",
+        )
+        .exists()
+    )
+    status = case(
+        (Device.device_id.is_(None), "NO_DEVICE"),
+        (~in_session, "NOT_TRACKING"),
+        (Device.last_seen_at >= recent, "TRACKING"),
+        else_="SILENT",
+    )
+    open_alerts = (
+        select(func.count())
+        .where(TrackingAlert.engineer_id == Engineer.engineer_id, TrackingAlert.status == "OPEN")
+        .scalar_subquery()
+    )
+    query = (
+        _people(
+            select(
+                *_PERSON,
+                Engineer.engineer_type,
+                status.label("status"),
+                Device.device_id,
+                Device.manufacturer,
+                Device.model,
+                Device.android_version,
+                Device.app_version,
+                Device.battery_percent,
+                Device.pending_records,
+                Device.last_seen_at,
+                Device.last_sync_at,
+                func.coalesce(DailySummary.total_distance_m, 0).label("today_distance_m"),
+                open_alerts.label("open_alerts"),
+            ).select_from(Engineer)
+        )
+        .outerjoin(
+            Device,
+            and_(Device.engineer_id == Engineer.engineer_id, Device.status == "ACTIVE"),
+        )
+        .outerjoin(
+            DailySummary,
+            and_(
+                DailySummary.engineer_id == Engineer.engineer_id,
+                DailySummary.device_id == Device.device_id,
+                DailySummary.summary_date == today(),
+            ),
+        )
+    )
+    return query.where(Engineer.engineer_id.in_(who), Engineer.status == "ACTIVE").order_by(
+        User.display_name, Engineer.employee_code, Device.registered_at
+    )
+
+
+def daily_distance(who: Select, first: date, last: date) -> Select:
+    return (
+        _people(
+            select(
+                DailySummary.summary_date.label("date"),
+                *_PERSON,
+                func.sum(DailySummary.total_distance_m).label("distance_m"),
+            ),
+            DailySummary.engineer_id,
+        )
+        .where(DailySummary.engineer_id.in_(who), DailySummary.summary_date.between(first, last))
+        .group_by(DailySummary.summary_date, *_PERSON)
+        .order_by(DailySummary.summary_date.desc(), User.display_name, Engineer.employee_code)
+    )
+
+
+def _in_month(month: str):
+    return and_(
+        DailySummary.engineer_id == Engineer.engineer_id,
+        DailySummary.summary_date.between(*month_range(month)),
+    )
+
+
+def monthly_engineer_distance(who: Select, month: str) -> Select:
+    """Engineers with no travel are listed with 0 km; former engineers only if they travelled."""
+    return (
+        _people(
+            select(
+                *_PERSON,
+                func.count(DailySummary.summary_date.distinct()).label("days"),
+                func.coalesce(func.sum(DailySummary.total_distance_m), 0).label("distance_m"),
+            ).select_from(Engineer)
+        )
+        .outerjoin(DailySummary, _in_month(month))
+        .where(Engineer.engineer_id.in_(who))
+        .group_by(*_PERSON, Engineer.status)
+        .having(or_(Engineer.status == "ACTIVE", func.count(DailySummary.summary_id) > 0))
+        .order_by(func.coalesce(func.sum(DailySummary.total_distance_m), 0).desc(), "engineer")
+    )
+
+
+def monthly_region_distance(who: Select, month: str) -> Select:
+    """Distance counts for the region an engineer belongs to now."""
+    return (
+        select(
+            func.coalesce(Region.region_name, "No region").label("region"),
+            func.count(Engineer.engineer_id.distinct()).label("engineers"),
+            func.coalesce(func.sum(DailySummary.total_distance_m), 0).label("distance_m"),
+        )
+        .select_from(Engineer)
+        .outerjoin(Region, Region.region_id == Engineer.region_id)
+        .outerjoin(DailySummary, _in_month(month))
+        .where(
+            Engineer.engineer_id.in_(who),
+            or_(Engineer.status == "ACTIVE", DailySummary.summary_id.is_not(None)),
+        )
+        .group_by(Region.region_id, Region.region_name)
+        .order_by(func.coalesce(func.sum(DailySummary.total_distance_m), 0).desc(), "region")
+    )
+
+
+def tracking_health(who: Select, first: date, last: date) -> Select:
+    """Success rate and battery used, per engineer, phone and day.
+
+    Battery used adds up the drops between consecutive samples of a session, so charging during
+    the day does not hide consumption. It is the whole phone's use, not this app's alone.
+    """
+    day = cast(func.timezone(get_settings().org_timezone, GpsPoint.event_time), Date)
+    samples = (
+        select(
+            GpsPoint.engineer_id,
+            GpsPoint.device_id,
+            day.label("day"),
+            (
+                func.lag(GpsPoint.battery_percent).over(
+                    partition_by=(GpsPoint.session_id, day),
+                    order_by=(GpsPoint.event_time, GpsPoint.client_record_id),
+                )
+                - GpsPoint.battery_percent
+            ).label("drop"),
+        )
+        .where(
+            GpsPoint.engineer_id.in_(who),
+            _between(GpsPoint.event_time, first, last),
+            GpsPoint.battery_percent.is_not(None),
+        )
+        .subquery()
+    )
+    battery = (
+        select(
+            samples.c.engineer_id,
+            samples.c.device_id,
+            samples.c.day,
+            func.sum(func.greatest(samples.c.drop, 0)).label("used"),
+        )
+        # Without a second sample there is nothing to compare: unknown, not zero.
+        .where(samples.c.drop.is_not(None))
+        .group_by(samples.c.engineer_id, samples.c.device_id, samples.c.day)
+        .subquery()
+    )
+    rate = (
+        100.0 * DailySummary.successful_intervals / func.nullif(DailySummary.expected_intervals, 0)
+    )
+    return (
+        _people(
+            select(
+                DailySummary.summary_date.label("date"),
+                *_PERSON,
+                _DEVICE,
+                DailySummary.expected_intervals,
+                DailySummary.successful_intervals,
+                rate.label("success_rate"),
+                battery.c.used.label("battery_used_percent"),
+                DailySummary.valid_points,
+                DailySummary.rejected_points,
+            ),
+            DailySummary.engineer_id,
+        )
+        .join(Device, Device.device_id == DailySummary.device_id)
+        .outerjoin(
+            battery,
+            and_(
+                battery.c.engineer_id == DailySummary.engineer_id,
+                battery.c.device_id == DailySummary.device_id,
+                battery.c.day == DailySummary.summary_date,
+            ),
+        )
+        .where(DailySummary.engineer_id.in_(who), DailySummary.summary_date.between(first, last))
+        .order_by(
+            DailySummary.summary_date.desc(),
+            User.display_name,
+            Engineer.employee_code,
+            DailySummary.device_id,
+        )
+    )
+
+
+def alerts(
+    who: Select,
+    first: date | None = None,
+    last: date | None = None,
+    status: str | None = None,
+    alert_type: str | None = None,
+) -> Select:
+    acknowledger = User.__table__.alias("acknowledger")
+    query = (
+        _people(
+            select(
+                TrackingAlert.alert_id,
+                TrackingAlert.occurred_at,
+                TrackingAlert.created_at.label("received_at"),
+                *_PERSON,
+                _DEVICE,
+                TrackingAlert.alert_type,
+                TrackingAlert.severity,
+                TrackingAlert.source_type,
+                TrackingAlert.delayed,
+                TrackingAlert.status,
+                TrackingAlert.acknowledged_at,
+                acknowledger.c.display_name.label("acknowledged_by"),
+            ),
+            TrackingAlert.engineer_id,
+        )
+        .join(Device, Device.device_id == TrackingAlert.device_id)
+        .outerjoin(acknowledger, acknowledger.c.user_id == TrackingAlert.acknowledged_by)
+        .where(TrackingAlert.engineer_id.in_(who), _between(TrackingAlert.occurred_at, first, last))
+    )
+    if status:
+        query = query.where(TrackingAlert.status == status)
+    if alert_type:
+        query = query.where(TrackingAlert.alert_type == alert_type)
+    return query.order_by(TrackingAlert.occurred_at.desc(), TrackingAlert.alert_id)
+
+
+def logs(
+    who: Select, first: date, last: date, kind: str | None = None, code: str | None = None
+) -> Select:
+    """User and device activity together with application errors, newest first."""
+    activity = select(
+        DeviceEvent.event_id.label("log_id"),
+        literal("ACTIVITY").label("kind"),
+        DeviceEvent.engineer_id,
+        DeviceEvent.device_id,
+        DeviceEvent.event_time.label("occurred_at"),
+        DeviceEvent.received_at,
+        DeviceEvent.event_type.label("code"),
+        cast(null(), String).label("severity"),
+        DeviceEvent.detection_source.label("source"),
+        cast(null(), String).label("message"),
+        DeviceEvent.payload.label("details"),
+    ).where(DeviceEvent.engineer_id.in_(who), _between(DeviceEvent.event_time, first, last))
+    errors = select(
+        AppErrorLog.error_id,
+        literal("APPLICATION"),
+        AppErrorLog.engineer_id,
+        AppErrorLog.device_id,
+        AppErrorLog.occurred_at,
+        AppErrorLog.received_at,
+        AppErrorLog.error_code,
+        AppErrorLog.severity,
+        cast(null(), String),
+        AppErrorLog.message,
+        AppErrorLog.details,
+    ).where(AppErrorLog.engineer_id.in_(who), _between(AppErrorLog.occurred_at, first, last))
+    entry = union_all(activity, errors).subquery()
+    columns = [c for c in entry.c if c.name not in ("engineer_id", "device_id")]
+    query = _people(select(*columns, *_PERSON, _DEVICE), entry.c.engineer_id).join(
+        Device, Device.device_id == entry.c.device_id
+    )
+    if kind:
+        query = query.where(entry.c.kind == kind)
+    if code:
+        query = query.where(entry.c.code == code)
+    return query.order_by(entry.c.occurred_at.desc(), entry.c.log_id)
+
+
+def route_points(who: Select, day: date) -> Select:
+    """Every point of the day, including the ones that do not count, with the reason."""
+    return (
+        select(
+            GpsPoint.session_id,
+            GpsPoint.event_time,
+            GpsPoint.received_at,
+            GpsPoint.latitude,
+            GpsPoint.longitude,
+            GpsPoint.accuracy_m,
+            GpsPoint.speed_mps,
+            GpsPoint.battery_percent,
+            GpsPoint.validation_status.label("status"),
+            GpsPoint.rejection_reason.label("reason"),
+            GpsPoint.segment_distance_m,
+            GpsPoint.gap_before,
+        )
+        .where(GpsPoint.engineer_id.in_(who), _between(GpsPoint.event_time, day, day))
+        .order_by(GpsPoint.event_time, GpsPoint.client_record_id)
+    )

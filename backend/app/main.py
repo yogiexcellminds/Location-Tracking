@@ -4,11 +4,11 @@ from sqlalchemy.orm import Session
 
 from app import errors
 from app.db import get_db
-from app.routers import admin, auth, mobile
+from app.routers import admin, auth, mobile, portal
 
 app = FastAPI(title="Location Tracking API", version="0.1.0")
 errors.install(app)
-for module in (auth, mobile, admin):
+for module in (auth, mobile, portal, admin):
     app.include_router(module.router, prefix="/api/v1")
 
 

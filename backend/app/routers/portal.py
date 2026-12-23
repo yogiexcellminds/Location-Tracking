@@ -1,0 +1,280 @@
+"""Endpoints of the web portal. Every query is limited to the engineers the user may see."""
+
+import uuid
+from datetime import UTC, date, datetime, timedelta
+from typing import Annotated, Any, Literal
+
+from fastapi import APIRouter, Depends, Query, Request, Response
+from pydantic import AfterValidator, BaseModel
+from sqlalchemy import Select, func, select
+from sqlalchemy.orm import Session
+
+from app.config import get_settings
+from app.db import get_db
+from app.errors import ApiError
+from app.models import AuditLog, Engineer, Region, TrackingAlert, User
+from app.security import is_admin, require_portal_user
+from app.services import alerts as alert_rules
+from app.services import exports, policy, reports, scope
+from app.services.days import today
+
+router = APIRouter(tags=["portal"])
+
+MAX_RANGE_DAYS = 92
+
+
+def _valid_month(value: str) -> str:
+    try:
+        reports.month_range(value)
+    except (ValueError, OverflowError):
+        raise ValueError("must be a month such as 2026-12") from None
+    return value
+
+
+PortalUser = Annotated[User, Depends(require_portal_user)]
+Db = Annotated[Session, Depends(get_db)]
+Limit = Annotated[int, Query(ge=1, le=200)]
+Offset = Annotated[int, Query(ge=0, le=10_000_000)]
+Month = Annotated[str, AfterValidator(_valid_month)]
+AlertStatus = Literal["OPEN", "ACKNOWLEDGED"]
+LogKind = Literal["ACTIVITY", "APPLICATION"]
+
+
+class Filters(BaseModel):
+    """What the user picked on screen. Each report uses the fields that apply to it."""
+
+    engineer_id: uuid.UUID | None = None
+    region_id: uuid.UUID | None = None
+    from_date: date | None = None
+    to_date: date | None = None
+    month: Month | None = None
+    status: AlertStatus | None = None
+    kind: LogKind | None = None
+    code: str | None = None  # an alert type, event type or error code
+
+
+class ExportRequest(Filters):
+    report: Literal[tuple(exports.COLUMNS)]
+    format: Literal["xlsx", "csv", "pdf"]
+
+
+class AlertUpdate(BaseModel):
+    status: Literal["ACKNOWLEDGED"]
+
+
+def _range(filters: Filters) -> tuple[date, date]:
+    first, last = filters.from_date, filters.to_date
+    if first is None or last is None:
+        raise ApiError(422, "DATES_REQUIRED", "Choose a start date and an end date.")
+    if first > last:
+        raise ApiError(422, "INVALID_RANGE", "The start date is after the end date.")
+    if last - first >= timedelta(days=MAX_RANGE_DAYS):
+        raise ApiError(422, "RANGE_TOO_LONG", f"Choose at most {MAX_RANGE_DAYS} days.")
+    return first, last
+
+
+def _month(filters: Filters) -> str:
+    if filters.month is None:
+        raise ApiError(422, "MONTH_REQUIRED", "Choose a month.")
+    return filters.month
+
+
+def _query(report: str, filters: Filters, user: User, db: Session) -> Select:
+    who = scope.engineers(user, filters.engineer_id, filters.region_id)
+    match report:
+        case "devices":
+            return reports.devices(who, policy.load(db))
+        case "daily-distance":
+            return reports.daily_distance(who, *_range(filters))
+        case "monthly-engineer-distance":
+            return reports.monthly_engineer_distance(who, _month(filters))
+        case "monthly-region-distance":
+            return reports.monthly_region_distance(who, _month(filters))
+        case "tracking-health":
+            return reports.tracking_health(who, *_range(filters))
+        case "alerts":
+            return reports.alerts(
+                who, filters.from_date, filters.to_date, filters.status, filters.code
+            )
+        case "logs":
+            return reports.logs(who, *_range(filters), filters.kind, filters.code)
+    raise AssertionError(report)
+
+
+def _rows(db: Session, query: Select) -> list[dict[str, Any]]:
+    return [dict(row) for row in db.execute(query).mappings()]
+
+
+@router.get("/me")
+def me(user: PortalUser, db: Db) -> dict[str, Any]:
+    """The signed-in user, and what the portal needs to know before it draws anything."""
+    settings = get_settings()
+    visible_regions = (
+        select(Region.region_id, Region.region_name)
+        .where(Region.region_id.in_(scope.regions(user)))
+        .order_by(Region.region_name)
+    )
+    visible_engineers = (
+        select(Engineer.engineer_id, User.display_name, Engineer.employee_code)
+        .join(User, User.user_id == Engineer.user_id)
+        .where(Engineer.engineer_id.in_(scope.engineers(user)))
+        .order_by(User.display_name, Engineer.employee_code)
+    )
+    return {
+        "display_name": user.display_name,
+        "role": "ADMIN" if is_admin(user) else "MANAGER",
+        "timezone": settings.org_timezone,
+        "map": {"tile_url": settings.map_tile_url, "attribution": settings.map_attribution},
+        "regions": _rows(db, visible_regions),
+        "engineers": _rows(db, visible_engineers),
+        "alert_types": list(alert_rules.SEVERITY),
+        "event_labels": alert_rules.LABELS,
+    }
+
+
+@router.get("/devices")
+def list_devices(user: PortalUser, db: Db, filters: Annotated[Filters, Query()]) -> dict[str, Any]:
+    return {"items": _rows(db, _query("devices", filters, user, db))}
+
+
+@router.get("/routes")
+def get_route(engineer_id: uuid.UUID, day: date, user: PortalUser, db: Db) -> dict[str, Any]:
+    who = scope.engineers(user, engineer_id)
+    if db.scalar(who) is None:
+        raise ApiError(404, "ENGINEER_NOT_FOUND", "Engineer was not found.")
+    points = _rows(db, reports.route_points(who, day))
+    return {
+        "distance_m": sum(p["segment_distance_m"] for p in points),
+        "points": points,
+    }
+
+
+class PageQuery(Filters):
+    limit: Limit = 50
+    offset: Offset = 0
+
+
+@router.get("/reports/{report}")
+def get_report(
+    report: Literal[
+        "daily-distance",
+        "monthly-engineer-distance",
+        "monthly-region-distance",
+        "tracking-health",
+    ],
+    user: PortalUser,
+    db: Db,
+    query: Annotated[PageQuery, Query()],
+) -> dict[str, Any]:
+    return _page(db, _query(report, query, user, db), query)
+
+
+@router.get("/alerts")
+def list_alerts(user: PortalUser, db: Db, query: Annotated[PageQuery, Query()]) -> dict[str, Any]:
+    return _page(db, _query("alerts", query, user, db), query)
+
+
+@router.get("/logs")
+def list_logs(user: PortalUser, db: Db, query: Annotated[PageQuery, Query()]) -> dict[str, Any]:
+    return _page(db, _query("logs", query, user, db), query)
+
+
+def _page(db: Session, statement: Select, page: PageQuery) -> dict[str, Any]:
+    everything = statement.order_by(None).subquery()
+    totals = [func.count()]
+    has_distance = "distance_m" in everything.c
+    if has_distance:
+        totals += [
+            func.coalesce(func.sum(everything.c.distance_m), 0),
+            func.coalesce(func.max(everything.c.distance_m), 0),
+        ]
+    counted = db.execute(select(*totals).select_from(everything)).one()
+    result = {
+        "total": counted[0],
+        "items": _rows(db, statement.limit(page.limit).offset(page.offset)),
+    }
+    if has_distance:
+        result |= {"total_distance_m": counted[1], "max_distance_m": counted[2]}
+    return result
+
+
+@router.patch("/alerts/{alert_id}")
+def acknowledge_alert(
+    alert_id: uuid.UUID, body: AlertUpdate, user: PortalUser, db: Db
+) -> dict[str, Any]:
+    alert = db.scalar(
+        select(TrackingAlert)
+        .where(
+            TrackingAlert.alert_id == alert_id,
+            TrackingAlert.engineer_id.in_(scope.engineers(user)),
+        )
+        .with_for_update()
+    )
+    if alert is None:
+        raise ApiError(404, "ALERT_NOT_FOUND", "Alert was not found.")
+    # A second click, or a second manager, keeps the first acknowledgement.
+    if alert.status == "OPEN":
+        alert.status = body.status
+        alert.acknowledged_at = datetime.now(UTC)
+        alert.acknowledged_by = user.user_id
+        db.add(
+            AuditLog(
+                actor_user_id=user.user_id,
+                action="ALERT_ACKNOWLEDGED",
+                entity_type="tracking_alert",
+                entity_id=str(alert_id),
+                details={"alert_type": alert.alert_type},
+            )
+        )
+    return {
+        "status": alert.status,
+        "acknowledged_at": alert.acknowledged_at,
+        "acknowledged_by": db.get(User, alert.acknowledged_by).display_name,
+    }
+
+
+TITLES = {
+    "devices": "Engineers and devices",
+    "daily-distance": "Daily distance",
+    "monthly-engineer-distance": "Monthly distance by engineer",
+    "monthly-region-distance": "Monthly distance by region",
+    "tracking-health": "Tracking health",
+    "alerts": "Alerts",
+    "logs": "Activity and error logs",
+}
+
+
+@router.post("/exports", response_class=Response)
+def export(body: ExportRequest, request: Request, user: PortalUser, db: Db) -> Response:
+    most = exports.MAX_ROWS[body.format]
+    rows = _rows(db, _query(body.report, body, user, db).limit(most + 1))
+    if len(rows) > most:
+        raise ApiError(
+            413,
+            "EXPORT_TOO_LARGE",
+            f"This selection has more than {most:,} rows. Choose fewer days or one engineer"
+            + (", or use Excel or CSV." if body.format == "pdf" else "."),
+        )
+    if body.report.startswith("monthly"):
+        period = body.month
+    elif body.from_date and body.to_date:
+        period = f"{body.from_date} to {body.to_date}"
+    else:
+        period = str(today())
+    content = exports.render(body.report, body.format, f"{TITLES[body.report]}, {period}", rows)
+    db.add(
+        AuditLog(
+            actor_user_id=user.user_id,
+            action="REPORT_EXPORTED",
+            entity_type="report",
+            entity_id=body.report,
+            ip_address=request.client.host if request.client else None,
+            details=body.model_dump(mode="json", exclude_none=True) | {"rows": len(rows)},
+        )
+    )
+    name = f"{body.report}_{period.replace(' ', '_')}.{body.format}"
+    return Response(
+        content,
+        media_type=exports.MEDIA_TYPES[body.format],
+        headers={"Content-Disposition": f'attachment; filename="{name}"'},
+    )

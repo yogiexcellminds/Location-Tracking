@@ -6,7 +6,7 @@ GPS location tracking for sales and service engineers.
 |---|---|---|
 | `mobile/` | Android app: Flutter screens, Kotlin tracking service | First working version |
 | `backend/` | FastAPI + PostgreSQL/PostGIS API used by the app | First working version |
-| Web portal | Route playback, reports, alerts, exports | Not started |
+| `web/` | Angular portal for managers and administrators: route playback, reports, alerts, logs, exports | First working version |
 
 ## Run the backend
 
@@ -17,11 +17,23 @@ cp .env.example .env      # then fill in the two empty values
 docker compose up --build
 docker compose exec api python -m app.cli create-user \
   --username asha --name "Asha Patil" --role ENGINEER --employee-code SE-104 --region WEST
+docker compose exec api python -m app.cli create-user \
+  --username mira --name "Mira Rao" --role MANAGER --region WEST
 ```
 
-API documentation is then at <http://localhost:8000/docs>. For running it without Docker, and for
-tests, see [backend/README.md](backend/README.md). For the app, see
-[mobile/README.md](mobile/README.md).
+The web portal is then at <http://localhost:8080>. A manager sees the engineers of their regions
+and of the regions below them; an administrator sees everyone.
+
+To look at the portal before any phone has reported, load two weeks of sample trips into an
+**empty** database. The command prints the two sign-ins it creates:
+
+```sh
+docker compose exec api python -m app.cli load-demo-data
+```
+
+API documentation is then at <http://localhost:8000/docs>. For running without Docker, and for
+tests, see [backend/README.md](backend/README.md) and [web/README.md](web/README.md). For the app,
+see [mobile/README.md](mobile/README.md).
 
 ## How a location becomes a distance
 
@@ -48,7 +60,8 @@ administrator changes them with `PUT /api/v1/admin/tracking-policy`.
 | Silence after which the route is broken | 15 min |
 | Silence after which an interruption alert is raised | 20 min |
 
-Also open: production sign-in (the built-in one is for development), how long location history is
+Also open: the map provider (`MAP_TILE_URL`; the default public OpenStreetMap server is for
+development only, and it can see which map areas are viewed), production sign-in (the built-in one is for development), how long location history is
 kept, tracking hours and employee notice, supported phones, and the permanent application ID
 (`com.excellminds.fieldtracker`).
 

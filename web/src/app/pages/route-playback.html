@@ -1,0 +1,138 @@
+<div class="page-head">
+  <h1>Route playback</h1>
+</div>
+<div class="filters">
+  <label
+    >Engineer
+    <select (change)="choose({ engineer: $any($event.target).value })">
+      <option value="" disabled [selected]="!engineer()">Choose an engineer</option>
+      @for (person of me().engineers; track person.engineer_id) {
+        <option [value]="person.engineer_id" [selected]="person.engineer_id === engineer()">
+          {{ person.display_name }} ({{ person.employee_code }})
+        </option>
+      }
+    </select>
+  </label>
+  <label
+    >Day
+    <input
+      type="date"
+      [value]="date()"
+      [max]="today"
+      (change)="choose({ day: $any($event.target).value || today })"
+    />
+  </label>
+  <button type="button" (click)="moveDay(-1)">Previous day</button>
+  <button type="button" [disabled]="date() >= today" (click)="moveDay(1)">Next day</button>
+</div>
+
+@if (!engineer()) {
+  <p class="notice">Choose an engineer to see their route.</p>
+} @else {
+  <div class="layout">
+    <section aria-label="Map">
+      <app-route-map
+        [track]="track()"
+        [position]="position()"
+        [showNotCounted]="showNotCounted()"
+        (picked)="seek($event)"
+      />
+      @if (track(); as track) {
+        <div class="controls">
+          <button type="button" class="primary play" (click)="togglePlay()">
+            {{ playing() ? 'Pause' : 'Play' }}
+          </button>
+          <input
+            type="range"
+            aria-label="Time of day"
+            step="1000"
+            [min]="track.start"
+            [max]="track.end"
+            [value]="clock()"
+            [attr.aria-valuetext]="format.time(clock())"
+            (input)="seek(+$any($event.target).value)"
+          />
+          <output>{{ format.time(clock()) }}</output>
+          <select aria-label="Playback speed" (change)="speed.set(+$any($event.target).value)">
+            @for (option of speeds; track option.factor) {
+              <option [value]="option.factor" [selected]="option.factor === speed()">
+                {{ option.label }}
+              </option>
+            }
+          </select>
+        </div>
+        <p class="now">
+          @if (position()?.point; as point) {
+            Recorded {{ format.time(point.at) }}.
+            @if (point.accuracy_m !== null) {
+              Accuracy {{ point.accuracy_m.toFixed(0) }} m.
+            }
+            @if (point.battery_percent !== null) {
+              Battery {{ point.battery_percent }}%.
+            }
+          } @else {
+            No usable location was recorded at this time.
+          }
+        </p>
+      }
+    </section>
+
+    <aside>
+      <app-load-state
+        [from]="route"
+        [empty]="!!loaded() && !track()"
+        emptyText="No locations were recorded on this day."
+      />
+      @if (track(); as track) {
+        <p class="total">
+          <strong>{{ km(loaded()!.distance_m) }} km</strong> travelled
+        </p>
+        <dl>
+          <dt>First point</dt>
+          <dd>{{ format.time(track.start) }}</dd>
+          <dt>Last point</dt>
+          <dd>{{ format.time(track.end) }}</dd>
+          <dt>Points used</dt>
+          <dd>{{ counted() }}</dd>
+          <dt>Points not used</dt>
+          <dd>{{ track.notCounted.length }}</dd>
+        </dl>
+
+        <h2>On the map</h2>
+        <ul class="legend">
+          <li><i class="line"></i>Recorded route</li>
+          <li><i class="line dashed"></i>No data, route unknown</li>
+          <li><i class="ring low"></i>Poor accuracy, not used</li>
+          <li><i class="ring rejected"></i>Rejected, not used</li>
+        </ul>
+        <label class="check">
+          <input
+            type="checkbox"
+            [checked]="showNotCounted()"
+            (change)="showNotCounted.set($any($event.target).checked)"
+          />
+          Show points that were not used
+        </label>
+
+        <h2>Gaps and alerts</h2>
+        <ol class="happenings">
+          @for (item of happenings(); track $index) {
+            <li [class.alert]="item.alert">
+              <button type="button" class="quiet" (click)="seek(item.at)">
+                {{ format.time(item.at) }}
+              </button>
+              <span
+                >{{ item.text }}
+                @if (item.more) {
+                  <span class="sub">{{ item.more }}</span>
+                }
+              </span>
+            </li>
+          } @empty {
+            <li>None on this day.</li>
+          }
+        </ol>
+      }
+    </aside>
+  </div>
+}

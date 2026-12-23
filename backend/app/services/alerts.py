@@ -22,6 +22,29 @@ SEVERITY = {
     "USER_LOGGED_OUT": "MEDIUM",
     "TRACKING_INTERRUPTED": "MEDIUM",
 }
+# What managers read on screen and in exports. A code without a label is shown as it is.
+LABELS = {
+    "GPS_DISABLED": "GPS turned off",
+    "GPS_ENABLED": "GPS turned on",
+    "GPS_BATTERY_SAVING_MODE": "GPS set to battery saving",
+    "GPS_BATTERY_SAVING_MODE_OFF": "GPS battery saving ended",
+    "LOCATION_PERMISSION_REVOKED": "Location permission removed",
+    "LOCATION_PERMISSION_DOWNGRADED": "Location allowed only while using the app",
+    "LOCATION_PERMISSION_ALL_THE_TIME": "Location allowed all the time",
+    "PRECISE_LOCATION_DISABLED": "Precise location turned off",
+    "PRECISE_LOCATION_ENABLED": "Precise location turned on",
+    "MOCK_LOCATION_DETECTED": "Fake location detected",
+    "APP_FORCE_STOPPED": "App force closed",
+    "BATTERY_OPTIMIZATION_ENABLED": "Battery optimisation turned on",
+    "BATTERY_OPTIMIZATION_DISABLED": "Battery optimisation turned off",
+    "BACKGROUND_RESTRICTED": "Background activity restricted",
+    "BACKGROUND_UNRESTRICTED": "Background activity allowed",
+    "DEVICE_REBOOTED": "Phone restarted",
+    "USER_LOGGED_OUT": "User logged out",
+    "TRACKING_INTERRUPTED": "Tracking interrupted",
+    "TRACKING_STARTED": "Tracking started",
+    "TRACKING_STOPPED": "Tracking stopped",
+}
 DELAYED_AFTER = timedelta(minutes=5)
 
 
