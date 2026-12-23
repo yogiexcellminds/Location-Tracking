@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Field Tracker</string>
+    <string name="tracking_channel">Location tracking</string>
+    <string name="tracking_title">Location tracking is on</string>
+    <string name="tracking_text">Your route is being recorded. Open the app to stop.</string>
+</resources>

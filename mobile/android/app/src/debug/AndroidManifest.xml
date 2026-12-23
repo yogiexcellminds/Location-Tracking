@@ -1,0 +1,4 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Debug builds may talk to a development server over plain HTTP. Release builds may not. -->
+    <application android:usesCleartextTraffic="true" />
+</manifest>

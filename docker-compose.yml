@@ -1,0 +1,42 @@
+# Local development. Production needs TLS in front of the API and managed secrets.
+services:
+  db:
+    image: postgis/postgis:16-3.5
+    environment:
+      POSTGRES_DB: tracking
+      POSTGRES_USER: tracking
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?copy .env.example to .env and set DB_PASSWORD}
+    volumes: [db:/var/lib/postgresql/data]
+    healthcheck:
+      # Over TCP: the image's first-run setup server listens on the socket only.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U tracking"]
+      interval: 5s
+      retries: 20
+
+  migrate:
+    build: ./backend
+    command: alembic upgrade head
+    environment: &env
+      DATABASE_URL: postgresql+psycopg://tracking:${DB_PASSWORD}@db:5432/tracking
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      ORG_TIMEZONE: ${ORG_TIMEZONE:-Asia/Kolkata}
+    depends_on:
+      db: { condition: service_healthy }
+
+  api:
+    build: ./backend
+    environment: *env
+    ports: ["8000:8000"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  interruption-checker:
+    build: ./backend
+    command: python -m app.jobs.infer_interruptions
+    environment: *env
+    restart: unless-stopped
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+volumes:
+  db:

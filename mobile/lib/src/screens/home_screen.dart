@@ -1,0 +1,360 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../tracking/tracker_platform.dart';
+import '../tracking/tracker_status.dart';
+import 'setup_items.dart';
+
+class HomeScreen extends ConsumerStatefulWidget {
+  const HomeScreen({required this.status, super.key});
+
+  final TrackerStatus status;
+
+  @override
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends ConsumerState<HomeScreen> {
+  bool _busy = false;
+  late final Timer _clock;
+
+  @override
+  void initState() {
+    super.initState();
+    // "Interrupted" depends on time passing, not only on news from the tracker.
+    _clock = Timer.periodic(const Duration(seconds: 30), (_) => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _clock.cancel();
+    super.dispose();
+  }
+
+  Future<void> _run(Future<void> Function(TrackerPlatform) action) async {
+    setState(() => _busy = true);
+    try {
+      await action(ref.read(trackerPlatformProvider));
+    } on TrackerException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _confirm(
+    String title,
+    String text,
+    Future<void> Function(TrackerPlatform) action,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: Text(text),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(title)),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) await _run(action);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final status = widget.status;
+    final items = setupItems(status.health);
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(status.displayName ?? 'Field Tracker'),
+        actions: [
+          IconButton(
+            tooltip: 'Sign out',
+            icon: const Icon(Icons.logout),
+            onPressed: _busy
+                ? null
+                : () => _confirm(
+                    'Sign out',
+                    'Tracking stops. Records still on this phone are uploaded when it is online.',
+                    (tracker) => tracker.signOut(),
+                  ),
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            if (status.signInRequired)
+              const _Warning(
+                'Your sign-in has expired. Your route is still being saved on this phone. '
+                'Sign out and sign in again to upload it.',
+              ),
+            if (status.storageFailed)
+              const _Warning(
+                'This phone\'s storage is full, so your route is not being saved. Free some space.',
+              ),
+            _TrackingCard(
+              status: status,
+              onStart: _busy || !status.health.canTrack
+                  ? null
+                  : () => _run((tracker) => tracker.startTracking()),
+              onStop: _busy
+                  ? null
+                  : () => _confirm(
+                      'Stop tracking',
+                      'Your route will no longer be recorded.',
+                      (tracker) => tracker.stopTracking(),
+                    ),
+            ),
+            if (items.isNotEmpty || hasManufacturerSetting(status.phone))
+              _SetupCard(
+                items: items,
+                phone: status.phone,
+                onOpen: (target) => _run((tracker) => tracker.openSettings(target)),
+              ),
+            _SyncCard(status: status, onSync: _busy ? null : () => _run((t) => t.sync())),
+            _PhoneCard(status: status),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+String _time(DateTime? time) {
+  if (time == null) return 'Not yet';
+  final now = DateTime.now();
+  final today = DateUtils.isSameDay(time, now);
+  return (today ? DateFormat.jm() : DateFormat.MMMd().add_jm()).format(time);
+}
+
+String _interval(int seconds) => switch (seconds) {
+  60 => 'Every minute',
+  < 60 => 'Every $seconds seconds',
+  _ => 'Every ${seconds ~/ 60} minutes',
+};
+
+class _Warning extends StatelessWidget {
+  const _Warning(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Card(
+      color: colors.errorContainer,
+      child: ListTile(
+        leading: Icon(Icons.error_outline, color: colors.onErrorContainer),
+        title: Text(text, style: TextStyle(color: colors.onErrorContainer)),
+      ),
+    );
+  }
+}
+
+class _TrackingCard extends StatelessWidget {
+  const _TrackingCard({required this.status, required this.onStart, required this.onStop});
+
+  final TrackerStatus status;
+  final VoidCallback? onStart;
+  final VoidCallback? onStop;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final (icon, title, text, color) = switch (status.stateAt(DateTime.now())) {
+      TrackingState.tracking => (
+        Icons.my_location,
+        'Tracking is on',
+        'Your route is being recorded.',
+        colors.primary,
+      ),
+      TrackingState.offlineTracking => (
+        Icons.cloud_off,
+        'Tracking is on, offline',
+        'Your route is saved on this phone and uploads when you are online.',
+        colors.primary,
+      ),
+      TrackingState.interrupted => (
+        Icons.warning_amber,
+        'Tracking is interrupted',
+        'No location is being received. Check the settings below, and move into the open.',
+        colors.error,
+      ),
+      TrackingState.notConfigured => (
+        Icons.settings,
+        'Setup needed',
+        'Finish the steps below to start tracking.',
+        colors.error,
+      ),
+      TrackingState.syncPending || TrackingState.ready => (
+        Icons.location_off,
+        'Tracking is off',
+        'Your location is not being recorded.',
+        colors.onSurfaceVariant,
+      ),
+    };
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          children: [
+            Icon(icon, size: 48, color: color),
+            const SizedBox(height: 12),
+            Text(title, style: theme.textTheme.headlineSmall, textAlign: TextAlign.center),
+            const SizedBox(height: 4),
+            Text(text, textAlign: TextAlign.center),
+            const SizedBox(height: 16),
+            if (status.sessionActive) ...[
+              _Fact('Started', _time(status.sessionStartedAt)),
+              _Fact('Last location', _time(status.lastPointAt)),
+            ],
+            _Fact('Records location', _interval(status.intervalSeconds)),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: status.sessionActive
+                  ? OutlinedButton(onPressed: onStop, child: const Text('Stop tracking'))
+                  : FilledButton(onPressed: onStart, child: const Text('Start tracking')),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SetupCard extends StatelessWidget {
+  const _SetupCard({required this.items, required this.phone, required this.onOpen});
+
+  final List<SetupItem> items;
+  final PhoneInfo phone;
+  final void Function(SettingsTarget) onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Card(
+      child: Column(
+        children: [
+          for (final item in items)
+            ListTile(
+              leading: Icon(
+                item.blocking ? Icons.error_outline : Icons.info_outline,
+                color: item.blocking ? colors.error : null,
+              ),
+              title: Text(item.title),
+              subtitle: Text(item.reason),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => onOpen(item.target),
+            ),
+          if (items.any((item) => item.blocking))
+            TextButton(
+              onPressed: () => onOpen(SettingsTarget.app),
+              child: const Text('Nothing happens? Open app settings'),
+            ),
+          if (hasManufacturerSetting(phone))
+            ListTile(
+              leading: const Icon(Icons.phone_android),
+              title: Text('Check ${phone.manufacturer} background settings'),
+              subtitle: const Text(
+                'Allow this app to start by itself and run in the background. '
+                'The app cannot see whether this is done.',
+              ),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => onOpen(SettingsTarget.manufacturer),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SyncCard extends StatelessWidget {
+  const _SyncCard({required this.status, required this.onSync});
+
+  final TrackerStatus status;
+  final VoidCallback? onSync;
+
+  @override
+  Widget build(BuildContext context) {
+    final pending = status.pending;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+        child: Column(
+          children: [
+            _Fact('Connection', status.online ? 'Online' : 'Offline'),
+            _Fact('Waiting to upload', pending == 1 ? '1 record' : '$pending records'),
+            _Fact('Last upload', _time(status.lastSyncAt)),
+            if (status.rejected > 0)
+              _Fact('Not accepted by the server', '${status.rejected}, kept on this phone'),
+            if (status.othersPending > 0)
+              _Fact('From an earlier user', '${status.othersPending}, upload when they sign in'),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(onPressed: onSync, child: const Text('Upload now')),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _PhoneCard extends StatelessWidget {
+  const _PhoneCard({required this.status});
+
+  final TrackerStatus status;
+
+  @override
+  Widget build(BuildContext context) {
+    final phone = status.phone;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+        child: Column(
+          children: [
+            if (status.employeeCode case final code?) _Fact('Employee code', code),
+            _Fact('Phone', '${phone.manufacturer} ${phone.model}'),
+            _Fact('Android version', phone.androidVersion),
+            _Fact('App version', phone.appVersion),
+            if (phone.batteryPercent case final battery?) _Fact('Battery', '$battery%'),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Fact extends StatelessWidget {
+  const _Fact(this.label, this.value);
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Text(label, style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
+          ),
+          const SizedBox(width: 12),
+          Flexible(child: Text(value, textAlign: TextAlign.end)),
+        ],
+      ),
+    );
+  }
+}

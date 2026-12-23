@@ -1,0 +1,60 @@
+# Location Tracking
+
+GPS location tracking for sales and service engineers.
+
+| Folder | What it is | State |
+|---|---|---|
+| `mobile/` | Android app: Flutter screens, Kotlin tracking service | First working version |
+| `backend/` | FastAPI + PostgreSQL/PostGIS API used by the app | First working version |
+| Web portal | Route playback, reports, alerts, exports | Not started |
+
+## Run the backend
+
+With Docker:
+
+```sh
+cp .env.example .env      # then fill in the two empty values
+docker compose up --build
+docker compose exec api python -m app.cli create-user \
+  --username asha --name "Asha Patil" --role ENGINEER --employee-code SE-104 --region WEST
+```
+
+API documentation is then at <http://localhost:8000/docs>. For running it without Docker, and for
+tests, see [backend/README.md](backend/README.md). For the app, see
+[mobile/README.md](mobile/README.md).
+
+## How a location becomes a distance
+
+1. The Kotlin service receives a location at the configured interval and writes it, encrypted, to
+   a queue on the phone.
+2. The queue is uploaded every five minutes, when a network returns, and at once after an alert
+   event. A record is deleted from the phone only after the server confirms it. Repeated uploads
+   are recognised by the record's ID.
+3. The server judges the points in time order and adds up the distance between accepted ones. The
+   rules are described in [`backend/app/services/gps.py`](backend/app/services/gps.py). Rejected
+   points are kept, with the reason.
+
+## Values that need a decision
+
+These have working defaults, which are starting points for field tests and not approved values. An
+administrator changes them with `PUT /api/v1/admin/tracking-policy`.
+
+| Setting | Default |
+|---|---|
+| Interval (30, 60, 120 or 300 s) | 60 s |
+| Worst accuracy that still counts | 50 m |
+| Movement treated as standing still | 25 m |
+| Fastest plausible speed | 55 m/s (198 km/h) |
+| Silence after which the route is broken | 15 min |
+| Silence after which an interruption alert is raised | 20 min |
+
+Also open: production sign-in (the built-in one is for development), how long location history is
+kept, tracking hours and employee notice, supported phones, and the permanent application ID
+(`com.excellminds.fieldtracker`).
+
+## What Android does not allow
+
+- An app cannot report its own force stop as it happens. The server raises an *inferred* alert
+  when the phone goes silent, and the app reports what Android recorded the next time it opens.
+- After a force stop, Android does not let the app restart by itself.
+- An alert raised offline arrives when the phone is online again, and is marked as delayed.
