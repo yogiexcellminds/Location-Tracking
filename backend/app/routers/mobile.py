@@ -51,7 +51,10 @@ BatchId = Annotated[uuid.UUID, Header(alias="Idempotency-Key")]
 
 @router.get("/mobile/configuration")
 def configuration(engineer: CurrentEngineer, db: Db) -> dict[str, Any]:
-    return {"interval_seconds": policy.load(db).interval_seconds}
+    return {
+        "interval_seconds": policy.load(db).interval_seconds,
+        "interval_options": policy.INTERVALS,
+    }
 
 
 @router.post("/devices/register")

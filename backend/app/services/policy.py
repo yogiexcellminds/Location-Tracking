@@ -1,7 +1,7 @@
 """Tracking policy: the thresholds the documents mark as "to confirm with the client"."""
 
 from datetime import UTC, datetime
-from typing import Literal, Self
+from typing import Literal, Self, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import select
@@ -10,6 +10,9 @@ from sqlalchemy.orm import Session
 from app.models import AppConfiguration, User
 
 KEY = "tracking_policy"
+# Also in the database's check on tracking_sessions, and in the portal's tracking settings.
+Interval = Literal[5, 10, 30, 60, 120, 300]
+INTERVALS: tuple[int, ...] = get_args(Interval)
 
 
 class TrackingPolicy(BaseModel):
@@ -17,7 +20,7 @@ class TrackingPolicy(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    interval_seconds: Literal[30, 60, 120, 300] = 60
+    interval_seconds: Interval = 60
     max_accuracy_m: float = Field(default=50, gt=0, le=500)
     stationary_radius_m: float = Field(default=25, ge=0, le=500)
     max_speed_mps: float = Field(default=55, gt=0, le=350)

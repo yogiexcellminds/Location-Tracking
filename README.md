@@ -57,7 +57,7 @@ administrator changes them in the portal, under Admin > Tracking settings.
 
 | Setting | Default |
 |---|---|
-| Interval (30, 60, 120 or 300 s) | 60 s |
+| Interval (5, 10, 30, 60, 120 or 300 s), unless the engineer chooses another in the app | 60 s |
 | Worst accuracy that still counts | 50 m |
 | Movement treated as standing still | 25 m |
 | Fastest plausible speed | 55 m/s (198 km/h) |

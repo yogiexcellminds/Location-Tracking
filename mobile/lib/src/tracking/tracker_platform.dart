@@ -19,6 +19,9 @@ abstract interface class TrackerPlatform {
   Future<void> signOut();
   Future<void> startTracking();
   Future<void> stopTracking();
+
+  /// Applies from the next trip. Null follows the organisation's interval.
+  Future<void> chooseInterval(int? seconds);
   Future<void> sync();
 
   /// Checks phone settings again and resumes tracking if Android had stopped it.
@@ -50,6 +53,9 @@ class ChannelTrackerPlatform implements TrackerPlatform {
 
   @override
   Future<void> stopTracking() => _call('stopTracking');
+
+  @override
+  Future<void> chooseInterval(int? seconds) => _call('chooseInterval', {'seconds': seconds});
 
   @override
   Future<void> sync() => _call('sync');

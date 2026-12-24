@@ -139,8 +139,13 @@ describe('administration', () => {
     submit(page);
     server.expectNone('/api/v1/admin/tracking-policy');
     gap.value = '20';
+    page.querySelector<HTMLSelectElement>('[name=interval_seconds]')!.value = '5';
     submit(page);
     const request = server.expectOne('/api/v1/admin/tracking-policy');
-    expect(request.request.body).toEqual({ ...policy, gap_threshold_seconds: 1200 });
+    expect(request.request.body).toEqual({
+      ...policy,
+      interval_seconds: 5,
+      gap_threshold_seconds: 1200,
+    });
   });
 });

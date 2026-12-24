@@ -19,6 +19,10 @@ def recalculate(db: Session, session: TrackingSession, policy: TrackingPolicy) -
 
     The caller must hold the device row lock, which serialises recalculation per device.
     """
+    # Engineers choose their own interval, so the policy's check that a gap is at least two of them
+    # does not cover it. Without this, every point of a slow trip would be a gap: no distance.
+    gap = max(policy.gap_threshold_seconds, 2 * session.interval_seconds)
+    policy = policy.model_copy(update={"gap_threshold_seconds": gap})
     points = db.scalars(
         select(GpsPoint)
         .where(GpsPoint.session_id == session.session_id)

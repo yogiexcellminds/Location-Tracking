@@ -72,6 +72,9 @@ class SyncEngine(
     fun refreshConfiguration() {
         val config = api.call("GET", "/mobile/configuration")
         state.intervalSeconds = config.getInt("interval_seconds")
+        config.optJSONArray("interval_options")?.let { options ->
+            state.intervalOptions = List(options.length()) { options.getInt(it) }
+        }
     }
 
     private fun finishSignOut() {

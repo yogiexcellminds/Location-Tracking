@@ -47,6 +47,7 @@ private class FakeApi : Dispatcher() {
     @Volatile var rejectPoints = false
     @Volatile var sessionExpired = false
     @Volatile var acceptedToken = 1
+    @Volatile var oldServer = false
 
     override fun dispatch(request: RecordedRequest): MockResponse {
         if (!online) return MockResponse().setResponseCode(503).setBody("<html>unavailable</html>")
@@ -71,7 +72,14 @@ private class FakeApi : Dispatcher() {
             path == "/auth/logout" || path == "/devices/heartbeat" ->
                 MockResponse().setResponseCode(204)
             path == "/devices/register" -> json("device_id" to "device-1")
-            path == "/mobile/configuration" -> json("interval_seconds" to 30)
+            path == "/mobile/configuration" -> if (oldServer) {
+                json("interval_seconds" to 30)
+            } else {
+                json(
+                    "interval_seconds" to 30,
+                    "interval_options" to JSONArray(listOf(5, 10, 30, 60, 120, 300)),
+                )
+            }
             path.endsWith("/batch") -> {
                 val records = body.getJSONArray("records")
                 val status = if (rejectPoints && path == "/locations/batch") "REJECTED" else "ACCEPTED"
@@ -253,6 +261,54 @@ class TrackerTest {
         shadowOf(app).denyPermissions(ACCESS_FINE_LOCATION)
         assertThrows(TrackerException::class.java) { tracker.startTracking() }
         assertNull(tracker.state.session)
+    }
+
+    @Test
+    fun `the engineer's interval is used from the next trip and survives a restart`() {
+        startedTracker()
+        tracker.chooseInterval(300)
+        assertEquals(30, tracker.status()["intervalSeconds"])
+        assertEquals(300, tracker.status()["chosenIntervalSeconds"])
+
+        tracker.stopTracking()
+        val restarted = newTracker()
+        restarted.heartbeat() // Fetches the organisation's interval again.
+        restarted.startTracking()
+        assertEquals(300, restarted.state.session!!.intervalSeconds)
+        restarted.stopTracking()
+        restarted.chooseInterval(null)
+        restarted.startTracking()
+        assertEquals(30, restarted.state.session!!.intervalSeconds)
+    }
+
+    @Test
+    fun `an interval belongs to the engineer who chose it`() {
+        tracker.signIn("asha", "pw")
+        tracker.chooseInterval(300)
+        tracker.signOut()
+        tracker.signIn("ravi", "pw")
+        assertEquals(30, tracker.status()["intervalSeconds"])
+        tracker.signOut()
+        tracker.signIn("asha", "pw")
+        assertEquals(300, tracker.status()["intervalSeconds"])
+    }
+
+    @Test
+    fun `an interval the server would refuse is not stored`() {
+        tracker.signIn("asha", "pw")
+        assertThrows(IllegalArgumentException::class.java) { tracker.chooseInterval(45) }
+        assertNull(tracker.status()["chosenIntervalSeconds"])
+
+        tracker.chooseInterval(5)
+        assertEquals(5, tracker.status()["intervalSeconds"])
+    }
+
+    @Test
+    fun `short intervals are not offered by a server that does not know them`() {
+        api.oldServer = true
+        tracker.signIn("asha", "pw")
+        assertEquals(listOf(30, 60, 120, 300), tracker.status()["intervalOptions"])
+        assertThrows(IllegalArgumentException::class.java) { tracker.chooseInterval(5) }
     }
 
     @Test
