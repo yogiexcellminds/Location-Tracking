@@ -2,6 +2,7 @@
 services:
   db:
     image: postgis/postgis:16-3.5
+    restart: unless-stopped
     environment:
       POSTGRES_DB: tracking
       POSTGRES_USER: tracking
@@ -30,12 +31,14 @@ services:
     build: ./backend
     environment: *env
     ports: ["8000:8000"]
+    restart: unless-stopped
     depends_on:
       migrate: { condition: service_completed_successfully }
 
   web:
     build: ./web
     ports: ["8080:8080"]
+    restart: unless-stopped
     depends_on: [api]
 
   interruption-checker:
