@@ -1,3 +1,5 @@
+import 'dart:math';
+
 /// What the native tracker reports. See Tracker.status() in Tracker.kt for the source of each key.
 class TrackerStatus {
   const TrackerStatus({
@@ -5,9 +7,12 @@ class TrackerStatus {
     required this.serviceRunning,
     required this.online,
     required this.intervalSeconds,
+    required this.organisationIntervalSeconds,
+    required this.intervalOptions,
     required this.pending,
     required this.health,
     required this.phone,
+    this.chosenIntervalSeconds,
     this.displayName,
     this.employeeCode,
     this.sessionStartedAt,
@@ -31,6 +36,9 @@ class TrackerStatus {
       employeeCode: map['employeeCode'] as String?,
       sessionStartedAt: time('sessionStartedAt'),
       intervalSeconds: map['intervalSeconds']! as int,
+      organisationIntervalSeconds: map['organisationIntervalSeconds']! as int,
+      intervalOptions: (map['intervalOptions']! as List<Object?>).cast<int>(),
+      chosenIntervalSeconds: map['chosenIntervalSeconds'] as int?,
       serviceRunning: map['serviceRunning']! as bool,
       online: map['online']! as bool,
       pending: map['pending']! as int,
@@ -55,7 +63,16 @@ class TrackerStatus {
   final String? displayName;
   final String? employeeCode;
   final DateTime? sessionStartedAt;
+
+  /// Of the current trip, or of the next one while tracking is off.
   final int intervalSeconds;
+  final int organisationIntervalSeconds;
+
+  /// The intervals the server accepts.
+  final List<int> intervalOptions;
+
+  /// The engineer's own choice, or null to follow the organisation.
+  final int? chosenIntervalSeconds;
   final bool serviceRunning;
   final bool online;
   final int pending;
@@ -68,13 +85,16 @@ class TrackerStatus {
   final PhoneHealth health;
   final PhoneInfo phone;
 
+  int get nextIntervalSeconds => chosenIntervalSeconds ?? organisationIntervalSeconds;
+
   bool get sessionActive => sessionStartedAt != null;
 
   /// The states of SRS section 5.1, except STOPPED, which is READY or SYNC_PENDING here.
   TrackingState stateAt(DateTime now) {
     if (sessionActive) {
       // Three missed intervals; a single miss is normal while the phone sleeps.
-      final overdue = Duration(seconds: 3 * intervalSeconds);
+      // At short intervals GPS itself can pause for longer, for example under a bridge.
+      final overdue = Duration(seconds: max(3 * intervalSeconds, 90));
       final lastSign = lastPointAt ?? sessionStartedAt!;
       if (!serviceRunning || !health.canTrack || now.difference(lastSign) > overdue) {
         return TrackingState.interrupted;

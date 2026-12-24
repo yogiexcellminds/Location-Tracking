@@ -102,7 +102,8 @@ class Tracker internal constructor(
         if (state.session == null) {
             if (!health.gpsOn) throw TrackerException("Turn on GPS to start tracking.")
             val session = ActiveSession(
-                UUID.randomUUID().toString(), System.currentTimeMillis(), state.intervalSeconds,
+                UUID.randomUUID().toString(), System.currentTimeMillis(),
+                chosenInterval() ?: state.intervalSeconds,
             )
             val payload = JSONObject()
                 .put("session_id", session.id)
@@ -138,6 +139,19 @@ class Tracker internal constructor(
         SyncJob.schedule(context)
         changed()
     }
+
+    /**
+     * Null follows the organisation's interval. A trip keeps the interval it started with, because
+     * the server measures its completeness against that, so a change waits for the next trip.
+     */
+    fun chooseInterval(seconds: Int?) {
+        val account = state.account ?: throw TrackerException("Sign in first.")
+        require(seconds == null || seconds in state.intervalOptions)
+        state.chooseInterval(account.username, seconds)
+        changed()
+    }
+
+    private fun chosenInterval() = state.account?.let { state.chosenInterval(it.username) }
 
     /** Restarts the service for a session that was active when the process or phone stopped. */
     fun resumeIfActive() {
@@ -320,7 +334,10 @@ class Tracker internal constructor(
             "displayName" to account?.displayName,
             "employeeCode" to account?.employeeCode,
             "sessionStartedAt" to session?.startedAt,
-            "intervalSeconds" to (session?.intervalSeconds ?: state.intervalSeconds),
+            "intervalSeconds" to (session?.intervalSeconds ?: chosenInterval() ?: state.intervalSeconds),
+            "organisationIntervalSeconds" to state.intervalSeconds,
+            "intervalOptions" to state.intervalOptions,
+            "chosenIntervalSeconds" to chosenInterval(),
             "serviceRunning" to serviceRunning,
             "online" to isOnline(),
             "pending" to outbox.pendingCount(owner),

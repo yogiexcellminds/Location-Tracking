@@ -66,6 +66,35 @@ void main() {
     expect(tracker.calls, ['stop']);
   });
 
+  testWidgets('the engineer chooses how often to record', (tester) async {
+    final tracker = FakeTracker(status());
+    await open(tester, tracker);
+    await tester.tap(find.text('Change how often'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(tracker.calls, isEmpty);
+
+    for (final option in ['Every 5 seconds', 'Every 5 minutes', 'Set by your organisation']) {
+      await tester.tap(find.text('Change how often'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(option));
+      await tester.pumpAndSettle();
+    }
+    expect(tracker.calls, ['interval 5', 'interval 300', 'interval null']);
+  });
+
+  testWidgets('a choice made during a trip is shown for the next one', (tester) async {
+    final now = DateTime.now();
+    await open(
+      tester,
+      FakeTracker(status(sessionStartedAt: now, lastPointAt: now, chosenIntervalSeconds: 300)),
+    );
+    expect(find.text('Every minute'), findsOneWidget);
+    expect(find.text('From your next trip'), findsOneWidget);
+    expect(find.text('Every 5 minutes'), findsOneWidget);
+  });
+
   testWidgets('an expired sign-in is explained', (tester) async {
     await open(tester, FakeTracker(status(signInRequired: true)));
     expect(find.textContaining('Your sign-in has expired'), findsOneWidget);

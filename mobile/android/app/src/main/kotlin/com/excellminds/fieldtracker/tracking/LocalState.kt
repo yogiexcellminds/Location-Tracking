@@ -78,9 +78,24 @@ class LocalState(context: Context, private val box: SecretBox) {
         get() = prefs.getString("device_id", null)
         set(value) = put("device_id", value)
 
+    /** The organisation's interval, from the server. */
     var intervalSeconds: Int
         get() = prefs.getInt("interval_seconds", 60)
         set(value) { prefs.edit().putInt("interval_seconds", value).commit() }
+
+    /** What the server accepts. One that does not say accepts only these four. */
+    var intervalOptions: List<Int>
+        get() = prefs.getString("interval_options", null)?.split(",")?.map(String::toInt)
+            ?: listOf(30, 60, 120, 300)
+        set(value) = put("interval_options", value.joinToString(","))
+
+    /** The engineer's own choice on this phone, or null to follow the organisation. */
+    fun chosenInterval(username: String): Int? =
+        prefs.getInt("chosen_interval_$username", 0).takeIf { it > 0 }
+
+    fun chooseInterval(username: String, seconds: Int?) {
+        prefs.edit().putInt("chosen_interval_$username", seconds ?: 0).commit()
+    }
 
     var bootCount: Int
         get() = prefs.getInt("boot_count", -1)

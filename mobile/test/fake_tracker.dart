@@ -29,6 +29,8 @@ class FakeTracker implements TrackerPlatform {
   @override
   Future<void> stopTracking() => _record('stop');
   @override
+  Future<void> chooseInterval(int? seconds) => _record('interval $seconds');
+  @override
   Future<void> sync() => _record('sync');
   @override
   Future<void> refresh() async {}
@@ -51,6 +53,7 @@ TrackerStatus status({
   bool online = true,
   int pending = 0,
   int intervalSeconds = 60,
+  int? chosenIntervalSeconds,
   bool signInRequired = false,
   String manufacturer = 'Google',
   PhoneHealth health = const PhoneHealth(),
@@ -64,6 +67,9 @@ TrackerStatus status({
   online: online,
   pending: pending,
   intervalSeconds: intervalSeconds,
+  organisationIntervalSeconds: 60,
+  intervalOptions: const [5, 10, 30, 60, 120, 300],
+  chosenIntervalSeconds: chosenIntervalSeconds,
   signInRequired: signInRequired,
   health: health,
   phone: PhoneInfo(

@@ -42,7 +42,7 @@ const FIELDS: {
   {
     key: 'gap_threshold_seconds',
     label: 'Silence that breaks the route (minutes)',
-    hint: 'No distance is added across the gap. At least twice the interval.',
+    hint: 'No distance is added across the gap. At least twice the interval; raised automatically for engineers who chose a longer one.',
     unit: 60,
     min: 1,
     max: 1440,
@@ -90,7 +90,10 @@ const FIELDS: {
               </option>
             }
           </select>
-          <span class="hint">A phone uses a new interval from its next trip.</span>
+          <span class="hint"
+            >Used unless an engineer has chosen another in the app. Applies from the next trip. 5
+            and 10 seconds use much more battery, mobile data and server storage.</span
+          >
         </label>
         @for (field of fields; track field.key) {
           <label
@@ -134,6 +137,8 @@ const FIELDS: {
 export class Tracking {
   protected readonly fields = FIELDS;
   protected readonly intervals = [
+    { seconds: 5, label: '5 seconds' },
+    { seconds: 10, label: '10 seconds' },
     { seconds: 30, label: '30 seconds' },
     { seconds: 60, label: '1 minute' },
     { seconds: 120, label: '2 minutes' },

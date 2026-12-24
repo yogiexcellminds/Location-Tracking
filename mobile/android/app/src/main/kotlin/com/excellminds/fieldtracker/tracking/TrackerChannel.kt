@@ -58,6 +58,9 @@ class TrackerChannel(private val activity: Activity, messenger: BinaryMessenger)
             "signOut" -> inBackground(result) { tracker.signOut() }
             "startTracking" -> inBackground(result) { tracker.startTracking() }
             "stopTracking" -> inBackground(result) { tracker.stopTracking() }
+            "chooseInterval" -> inBackground(result) {
+                tracker.chooseInterval(call.argument("seconds"))
+            }
             "sync" -> inBackground(result) { tracker.sync() }
             "refresh" -> inBackground(result) {
                 tracker.checkHealth("app_opened")

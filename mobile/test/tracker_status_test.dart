@@ -44,6 +44,12 @@ void main() {
       intervalSeconds: 300,
     );
     expect(slower.stateAt(now), TrackingState.tracking);
+    final shortPause = status(
+      sessionStartedAt: started,
+      lastPointAt: now.subtract(const Duration(minutes: 1)),
+      intervalSeconds: 5,
+    );
+    expect(shortPause.stateAt(now), TrackingState.tracking);
   });
 
   test('background location is asked only after precise location', () {
@@ -62,6 +68,9 @@ void main() {
       'employeeCode': null,
       'sessionStartedAt': 1000,
       'intervalSeconds': 30,
+      'organisationIntervalSeconds': 60,
+      'intervalOptions': <Object?>[5, 10, 30, 60, 120, 300],
+      'chosenIntervalSeconds': null,
       'serviceRunning': true,
       'online': false,
       'pending': 2,

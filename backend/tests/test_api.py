@@ -9,6 +9,7 @@ from sqlalchemy import func, select, text, update
 from app.db import get_engine
 from app.jobs.infer_interruptions import run_once
 from app.models import (
+    AppConfiguration,
     AuditLog,
     DailySummary,
     Device,
@@ -17,6 +18,7 @@ from app.models import (
     TrackingAlert,
     TrackingSession,
 )
+from app.services import policy
 
 
 @pytest.fixture
@@ -61,6 +63,39 @@ def test_points_become_a_daily_distance(db, phone, start_time):
     assert response.json()["accepted_count"] == 11
     assert db.scalar(select(func.sum(DailySummary.total_distance_m))) == pytest.approx(
         5533, rel=0.005
+    )
+
+
+def test_an_interval_longer_than_the_gap_limit_still_counts_distance(db, phone, start_time):
+    """The engineer chooses the interval, but the administrator sets the limit."""
+    db.add(AppConfiguration(config_key=policy.KEY, config_value={"gap_threshold_seconds": 120}))
+    db.commit()
+    records = [
+        point(start_time + timedelta(minutes=5 * i), lat=18.52 + i * 0.005) for i in range(4)
+    ]
+    phone.batch("/locations/batch", records, phone.start(start_time, interval=300))
+    assert db.scalar(select(func.sum(DailySummary.total_distance_m))) == pytest.approx(
+        3 * 553.3, rel=0.005
+    )
+
+
+@pytest.mark.parametrize("seconds", policy.INTERVALS)
+def test_every_offered_interval_can_be_recorded(db, phone, start_time, seconds):
+    """At about 40 km/h. A short step must still leave the stationary radius in the end."""
+    start_time -= timedelta(hours=6)  # The longest of these trips takes five hours.
+    assert (
+        seconds
+        in phone.client.get("/mobile/configuration", headers=phone.headers).json()[
+            "interval_options"
+        ]
+    )
+    records = [
+        point(start_time + timedelta(seconds=seconds * i), lat=18.52 + seconds * i * 0.0001)
+        for i in range(61)
+    ]
+    phone.batch("/locations/batch", records, phone.start(start_time, seconds))
+    assert db.scalar(select(func.sum(DailySummary.total_distance_m))) == pytest.approx(
+        60 * seconds * 11.07, rel=0.02
     )
 
 
@@ -250,7 +285,7 @@ def test_admin_sets_the_interval_phones_receive(db, client, phone):
     invalid = changed | {"interval_seconds": 45}
     assert client.put("/admin/tracking-policy", json=invalid, headers=headers).status_code == 422
     config = client.get("/mobile/configuration", headers=phone.headers).json()
-    assert config == {"interval_seconds": 30}
+    assert config["interval_seconds"] == 30
     assert db.scalar(select(func.count()).where(AuditLog.action == "TRACKING_POLICY_CHANGED")) == 1
 
 

@@ -66,6 +66,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     if (confirmed == true && mounted) await _run(action);
   }
 
+  Future<void> _chooseInterval() async {
+    final choice = await showDialog<_IntervalChoice>(
+      context: context,
+      builder: (context) => _IntervalDialog(status: widget.status),
+    );
+    if (choice != null && mounted) {
+      await _run((tracker) => tracker.chooseInterval(choice.seconds));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final status = widget.status;
@@ -112,6 +122,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       'Your route will no longer be recorded.',
                       (tracker) => tracker.stopTracking(),
                     ),
+              onChooseInterval: _busy ? null : _chooseInterval,
             ),
             if (items.isNotEmpty || hasManufacturerSetting(status.phone))
               _SetupCard(
@@ -141,6 +152,53 @@ String _interval(int seconds) => switch (seconds) {
   _ => 'Every ${seconds ~/ 60} minutes',
 };
 
+/// Null seconds means the organisation's interval; closing the dialog returns no choice at all.
+typedef _IntervalChoice = ({int? seconds});
+
+class _IntervalDialog extends StatelessWidget {
+  const _IntervalDialog({required this.status});
+
+  final TrackerStatus status;
+
+  @override
+  Widget build(BuildContext context) {
+    final organisation = _interval(status.organisationIntervalSeconds);
+    return AlertDialog(
+      title: const Text('Record location'),
+      scrollable: true,
+      contentPadding: const EdgeInsets.symmetric(vertical: 16),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+            child: Text(
+              'Recording more often follows your route more closely but uses more battery.'
+              '${status.sessionActive ? ' A change applies from your next trip.' : ''}',
+            ),
+          ),
+          _option(context, null, 'Set by your organisation', organisation),
+          for (final seconds in status.intervalOptions)
+            _option(context, seconds, _interval(seconds)),
+        ],
+      ),
+      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel'))],
+    );
+  }
+
+  Widget _option(BuildContext context, int? seconds, String title, [String? subtitle]) {
+    final selected = seconds == status.chosenIntervalSeconds;
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+      title: Text(title),
+      subtitle: subtitle == null ? null : Text(subtitle),
+      selected: selected,
+      trailing: selected ? const Icon(Icons.check) : null,
+      onTap: () => Navigator.pop<_IntervalChoice>(context, (seconds: seconds)),
+    );
+  }
+}
+
 class _Warning extends StatelessWidget {
   const _Warning(this.text);
   final String text;
@@ -159,11 +217,17 @@ class _Warning extends StatelessWidget {
 }
 
 class _TrackingCard extends StatelessWidget {
-  const _TrackingCard({required this.status, required this.onStart, required this.onStop});
+  const _TrackingCard({
+    required this.status,
+    required this.onStart,
+    required this.onStop,
+    required this.onChooseInterval,
+  });
 
   final TrackerStatus status;
   final VoidCallback? onStart;
   final VoidCallback? onStop;
+  final VoidCallback? onChooseInterval;
 
   @override
   Widget build(BuildContext context) {
@@ -217,7 +281,13 @@ class _TrackingCard extends StatelessWidget {
               _Fact('Last location', _time(status.lastPointAt)),
             ],
             _Fact('Records location', _interval(status.intervalSeconds)),
-            const SizedBox(height: 16),
+            if (status.nextIntervalSeconds != status.intervalSeconds)
+              _Fact('From your next trip', _interval(status.nextIntervalSeconds)),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(onPressed: onChooseInterval, child: const Text('Change how often')),
+            ),
+            const SizedBox(height: 8),
             SizedBox(
               width: double.infinity,
               child: status.sessionActive
