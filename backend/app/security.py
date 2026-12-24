@@ -16,7 +16,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
-from app.db import get_db
+from app.db import DB
 from app.errors import ApiError
 from app.models import Engineer, RefreshToken, User
 
@@ -72,7 +72,7 @@ def create_refresh_token(db: Session, user: User) -> str:
 
 def current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(_bearer),
-    db: Session = Depends(get_db),
+    db: Session = DB,
 ) -> User:
     unauthorised = ApiError(401, "UNAUTHENTICATED", "Sign in again.")
     if credentials is None:

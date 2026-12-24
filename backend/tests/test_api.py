@@ -3,8 +3,10 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 from conftest import PASSWORD, Phone, add_user, point
+from sqlalchemy import event as event_api
 from sqlalchemy import func, select, text, update
 
+from app.db import get_engine
 from app.jobs.infer_interruptions import run_once
 from app.models import (
     AuditLog,
@@ -84,6 +86,24 @@ def test_retried_batch_is_not_stored_twice(db, phone, start_time):
     assert all(r["duplicate"] for r in retry["results"])
     assert db.scalar(select(func.count(GpsPoint.location_id))) == 5
     assert db.scalar(select(func.sum(DailySummary.total_distance_m))) == before
+
+
+def test_nothing_is_acknowledged_before_it_is_committed(db, phone, start_time):
+    """The phone deletes what the server confirms, so a failed commit must not look like success."""
+    session_id = phone.start(start_time)
+
+    def fail(connection):
+        raise RuntimeError("the disk is full")
+
+    records = [point(start_time)]
+    event_api.listen(get_engine(), "commit", fail)
+    try:
+        response = phone.batch("/locations/batch", records, session_id)
+    finally:
+        event_api.remove(get_engine(), "commit", fail)
+    assert response.status_code == 500
+    assert db.scalar(select(func.count()).select_from(GpsPoint)) == 0
+    assert phone.batch("/locations/batch", records, session_id).json()["accepted_count"] == 1
 
 
 def test_offline_points_arriving_late_and_out_of_order(db, phone, start_time):

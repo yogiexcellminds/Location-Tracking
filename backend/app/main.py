@@ -1,9 +1,9 @@
-from fastapi import Depends, FastAPI
+from fastapi import FastAPI
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from app import errors
-from app.db import get_db
+from app.db import DB
 from app.routers import admin, auth, mobile, portal
 
 app = FastAPI(title="Location Tracking API", version="0.1.0")
@@ -13,6 +13,6 @@ for module in (auth, mobile, portal, admin):
 
 
 @app.get("/health", tags=["operations"])
-def health(db: Session = Depends(get_db)) -> dict[str, str]:
+def health(db: Session = DB) -> dict[str, str]:
     db.execute(text("SELECT 1"))
     return {"status": "ok"}

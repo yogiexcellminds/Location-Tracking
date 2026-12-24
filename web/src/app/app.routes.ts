@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { signedIn } from './core/auth';
+import { adminOnly, signedIn } from './core/auth';
 
 export const routes: Routes = [
   {
@@ -38,6 +38,34 @@ export const routes: Routes = [
         path: 'logs',
         title: 'Logs',
         loadComponent: () => import('./pages/logs').then((m) => m.Logs),
+      },
+      {
+        path: 'admin',
+        canActivate: [adminOnly],
+        loadComponent: () => import('./pages/admin/admin').then((m) => m.Admin),
+        children: [
+          { path: '', pathMatch: 'full', redirectTo: 'users' },
+          {
+            path: 'users',
+            title: 'Users',
+            loadComponent: () => import('./pages/admin/users').then((m) => m.Users),
+          },
+          {
+            path: 'phones',
+            title: 'Phones',
+            loadComponent: () => import('./pages/admin/phones').then((m) => m.Phones),
+          },
+          {
+            path: 'regions',
+            title: 'Regions',
+            loadComponent: () => import('./pages/admin/regions').then((m) => m.Regions),
+          },
+          {
+            path: 'tracking',
+            title: 'Tracking settings',
+            loadComponent: () => import('./pages/admin/tracking').then((m) => m.Tracking),
+          },
+        ],
       },
     ],
   },

@@ -22,7 +22,7 @@ TEST_DATABASE_URL=postgresql+psycopg://tracking:tracking@localhost:5432/tracking
 
 | Path | Contents |
 |---|---|
-| `app/routers/` | HTTP endpoints: `auth`, `mobile`, `portal`, `admin` |
+| `app/routers/` | HTTP endpoints: `auth`, `mobile`, `portal`, `admin` (accounts, regions, phones, tracking policy) |
 | `app/services/gps.py` | Point quality and distance rules, without database access |
 | `app/services/summaries.py` | Recalculation of sessions and daily summaries |
 | `app/services/alerts.py` | Which events raise alerts; silent phones |

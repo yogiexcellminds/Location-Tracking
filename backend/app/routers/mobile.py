@@ -12,7 +12,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
-from app.db import get_db
+from app.db import DB
 from app.errors import ApiError
 from app.models import (
     AppErrorLog,
@@ -45,7 +45,7 @@ from app.services import alerts, policy, summaries
 router = APIRouter(tags=["mobile"])
 
 CurrentEngineer = Annotated[Engineer, Depends(current_engineer)]
-Db = Annotated[Session, Depends(get_db)]
+Db = Annotated[Session, DB]
 BatchId = Annotated[uuid.UUID, Header(alias="Idempotency-Key")]
 
 

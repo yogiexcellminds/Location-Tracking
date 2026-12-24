@@ -83,5 +83,6 @@ export class Shell {
     { path: '/reports', label: 'Reports' },
     { path: '/alerts', label: 'Alerts' },
     { path: '/logs', label: 'Logs' },
+    ...(this.auth.me().role === 'ADMIN' ? [{ path: '/admin', label: 'Admin' }] : []),
   ];
 }

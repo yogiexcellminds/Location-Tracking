@@ -1,12 +1,12 @@
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Request
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import security
 from app.config import get_settings
-from app.db import get_db
+from app.db import DB
 from app.errors import ApiError
 from app.models import AuditLog, RefreshToken, User
 from app.schemas import AccessToken, RefreshRequest, SignIn, Tokens
@@ -32,7 +32,7 @@ def _expires_in() -> int:
 
 
 @router.post("/token")
-def sign_in(body: SignIn, request: Request, db: Session = Depends(get_db)) -> Tokens:
+def sign_in(body: SignIn, request: Request, db: Session = DB) -> Tokens:
     user = db.scalar(select(User).where(func.lower(User.username) == body.username.lower()))
     if not security.verify_password(user, body.password) or user.status != "ACTIVE":
         raise ApiError(401, "INVALID_CREDENTIALS", "Username or password is incorrect.")
@@ -47,7 +47,7 @@ def sign_in(body: SignIn, request: Request, db: Session = Depends(get_db)) -> To
 
 
 @router.post("/refresh")
-def refresh(body: RefreshRequest, db: Session = Depends(get_db)) -> AccessToken:
+def refresh(body: RefreshRequest, db: Session = DB) -> AccessToken:
     # Not rotated: a phone that loses signal before the reply arrives would be locked out, and its
     # queued GPS points stranded, until the engineer signed in again.
     token = db.get(RefreshToken, security.hash_token(body.refresh_token))
@@ -63,7 +63,7 @@ def refresh(body: RefreshRequest, db: Session = Depends(get_db)) -> AccessToken:
 
 
 @router.post("/logout", status_code=204)
-def logout(body: RefreshRequest, request: Request, db: Session = Depends(get_db)) -> None:
+def logout(body: RefreshRequest, request: Request, db: Session = DB) -> None:
     token = db.get(RefreshToken, security.hash_token(body.refresh_token))
     if token and token.revoked_at is None:
         token.revoked_at = datetime.now(UTC)
