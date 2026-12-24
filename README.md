@@ -6,7 +6,7 @@ GPS location tracking for sales and service engineers.
 |---|---|---|
 | `mobile/` | Android app: Flutter screens, Kotlin tracking service | First working version |
 | `backend/` | FastAPI + PostgreSQL/PostGIS API used by the app | First working version |
-| `web/` | Angular portal for managers and administrators: route playback, reports, alerts, logs, exports | First working version |
+| `web/` | Angular portal for managers and administrators: route playback, reports, alerts, logs, exports, administration | First working version |
 
 ## Run the backend
 
@@ -23,6 +23,10 @@ docker compose exec api python -m app.cli create-user \
 
 The web portal is then at <http://localhost:8080>. A manager sees the engineers of their regions
 and of the regions below them; an administrator sees everyone.
+
+The first administrator is created the same way, with `--role ADMIN`. After that, accounts, regions
+and phones are managed in the portal, under Admin. A lost or replaced phone is deactivated there:
+the server then refuses what it sends, and its engineer is signed out everywhere.
 
 To look at the portal before any phone has reported, load two weeks of sample trips into an
 **empty** database. The command prints the two sign-ins it creates:
@@ -49,7 +53,7 @@ see [mobile/README.md](mobile/README.md).
 ## Values that need a decision
 
 These have working defaults, which are starting points for field tests and not approved values. An
-administrator changes them with `PUT /api/v1/admin/tracking-policy`.
+administrator changes them in the portal, under Admin > Tracking settings.
 
 | Setting | Default |
 |---|---|

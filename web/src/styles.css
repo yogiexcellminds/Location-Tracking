@@ -108,6 +108,9 @@ button.quiet {
   color: var(--ink);
   max-width: 17rem;
 }
+.filters input[type='search'] {
+  width: 17rem;
+}
 .export {
   display: flex;
   flex-wrap: wrap;
@@ -199,4 +202,62 @@ tfoot td {
   color: var(--bad);
   background: var(--bad-soft);
   border-radius: var(--radius);
+}
+.done {
+  margin: 0 0 1rem;
+  padding: 0.6rem 0.8rem;
+  color: var(--good);
+  background: var(--good-soft);
+  border-radius: var(--radius);
+}
+
+.form {
+  display: grid;
+  gap: 1rem;
+}
+.form label {
+  display: grid;
+  gap: 0.25rem;
+}
+.form p,
+.form ul {
+  margin: 0;
+}
+.form ul {
+  padding-left: 1.25rem;
+}
+.form fieldset {
+  display: grid;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0.75rem;
+  max-height: 14rem;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.form .check {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.form .check input {
+  min-height: 0;
+}
+.hint {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+/* Read by screen readers only. */
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }

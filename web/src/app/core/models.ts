@@ -1,4 +1,5 @@
 export interface Me {
+  username: string;
   display_name: string;
   role: 'ADMIN' | 'MANAGER';
   timezone: string;
@@ -107,4 +108,48 @@ export interface RoutePoint {
 export interface Route {
   distance_m: number;
   points: RoutePoint[];
+}
+
+export interface UserRow {
+  user_id: string;
+  username: string;
+  display_name: string;
+  role: 'ENGINEER' | 'MANAGER' | 'ADMIN' | null;
+  status: 'ACTIVE' | 'DISABLED';
+  employee_code: string | null;
+  engineer_type: 'SALES' | 'SERVICE' | null;
+  region_id: string | null;
+  region_ids: string[];
+}
+
+export interface RegionRow {
+  region_id: string;
+  region_code: string;
+  region_name: string;
+  parent_region_id: string | null;
+}
+
+/** Any phone ever registered. The engineers table lists active ones only. */
+export interface PhoneRow {
+  device_id: string;
+  engineer: string;
+  employee_code: string;
+  manufacturer: string;
+  model: string;
+  android_version: string;
+  app_version: string;
+  registered_at: string;
+  last_seen_at: string | null;
+  pending_records: number | null;
+  status: 'ACTIVE' | 'REVOKED';
+}
+
+export interface TrackingPolicy {
+  interval_seconds: number;
+  max_accuracy_m: number;
+  stationary_radius_m: number;
+  max_speed_mps: number;
+  gap_threshold_seconds: number;
+  heartbeat_timeout_seconds: number;
+  max_future_skew_seconds: number;
 }

@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Device, DeviceEvent, TrackingAlert, TrackingSession
+from app.models import Device, DeviceEvent, Engineer, TrackingAlert, TrackingSession
 from app.services.policy import TrackingPolicy
 
 # HIGH = "Immediate" and MEDIUM = "Yes" in the requirements' alert table. Event types that are not
@@ -69,6 +69,7 @@ def infer_interruptions(db: Session, policy: TrackingPolicy) -> int:
     """Raise one alert per silence for active sessions whose device has stopped reporting.
 
     The cause is unknown (force stop, no network, flat battery), so these are always INFERRED.
+    A deactivated phone or account is silent because an administrator made it so: no alert.
     """
     cutoff = datetime.now(UTC) - timedelta(seconds=policy.heartbeat_timeout_seconds)
     already_alerted = (
@@ -84,7 +85,14 @@ def infer_interruptions(db: Session, policy: TrackingPolicy) -> int:
     silent = db.execute(
         select(TrackingSession, Device.last_seen_at)
         .join(Device, Device.device_id == TrackingSession.device_id)
-        .where(TrackingSession.status == "ACTIVE", Device.last_seen_at < cutoff, ~already_alerted)
+        .join(Engineer, Engineer.engineer_id == TrackingSession.engineer_id)
+        .where(
+            TrackingSession.status == "ACTIVE",
+            Device.status == "ACTIVE",
+            Engineer.status == "ACTIVE",
+            Device.last_seen_at < cutoff,
+            ~already_alerted,
+        )
         .with_for_update(of=TrackingSession, skip_locked=True)
     ).all()
     for session, last_seen_at in silent:

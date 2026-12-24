@@ -10,7 +10,7 @@ from sqlalchemy import Select, func, select
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
-from app.db import get_db
+from app.db import DB
 from app.errors import ApiError
 from app.models import AuditLog, Engineer, Region, TrackingAlert, User
 from app.security import is_admin, require_portal_user
@@ -32,7 +32,7 @@ def _valid_month(value: str) -> str:
 
 
 PortalUser = Annotated[User, Depends(require_portal_user)]
-Db = Annotated[Session, Depends(get_db)]
+Db = Annotated[Session, DB]
 Limit = Annotated[int, Query(ge=1, le=200)]
 Offset = Annotated[int, Query(ge=0, le=10_000_000)]
 Month = Annotated[str, AfterValidator(_valid_month)]
@@ -121,6 +121,7 @@ def me(user: PortalUser, db: Db) -> dict[str, Any]:
         .order_by(User.display_name, Engineer.employee_code)
     )
     return {
+        "username": user.username,
         "display_name": user.display_name,
         "role": "ADMIN" if is_admin(user) else "MANAGER",
         "timezone": settings.org_timezone,

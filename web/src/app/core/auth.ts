@@ -77,6 +77,12 @@ export class Auth {
     return this.refreshing;
   }
 
+  /** Loads names and regions again after an administrator changed them. */
+  reload(): void {
+    // On failure the filters show the old names until the next page load.
+    this.loadProfile().catch(() => undefined);
+  }
+
   async expired(): Promise<void> {
     this.forget();
     await this.router.navigate(['/sign-in'], { queryParams: { expired: true } });
@@ -108,3 +114,7 @@ export const signedIn: CanActivateFn = async () => {
   const router = inject(Router);
   return (await inject(Auth).restore()) || router.parseUrl('/sign-in');
 };
+
+/** Use behind `signedIn`. The API refuses everyone else; this only avoids a useless page. */
+export const adminOnly: CanActivateFn = () =>
+  inject(Auth).me().role === 'ADMIN' || inject(Router).parseUrl('/');
