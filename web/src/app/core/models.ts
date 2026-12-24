@@ -1,0 +1,110 @@
+export interface Me {
+  display_name: string;
+  role: 'ADMIN' | 'MANAGER';
+  timezone: string;
+  map: { tile_url: string; attribution: string };
+  regions: { region_id: string; region_name: string }[];
+  engineers: { engineer_id: string; display_name: string; employee_code: string }[];
+  alert_types: string[];
+  event_labels: Record<string, string>;
+}
+
+/** What the user picked on screen. Undefined fields are not sent. */
+export interface Filters {
+  engineer_id?: string;
+  region_id?: string;
+  from_date?: string;
+  to_date?: string;
+  month?: string;
+  status?: string;
+  kind?: string;
+  code?: string;
+}
+
+export interface Page<T> {
+  total: number;
+  items: T[];
+  total_distance_m?: number;
+  max_distance_m?: number;
+}
+
+interface Person {
+  engineer_id: string;
+  engineer: string;
+  employee_code: string;
+  region: string | null;
+}
+
+export interface DeviceRow extends Person {
+  status: 'TRACKING' | 'SILENT' | 'NOT_TRACKING' | 'NO_DEVICE';
+  device_id: string | null;
+  manufacturer: string | null;
+  model: string | null;
+  android_version: string | null;
+  app_version: string | null;
+  battery_percent: number | null;
+  pending_records: number | null;
+  last_seen_at: string | null;
+  last_sync_at: string | null;
+  today_distance_m: number;
+  open_alerts: number;
+}
+
+/** A row of any of the four reports; each report fills the fields it has. */
+export interface ReportRow extends Person {
+  date: string;
+  days: number;
+  engineers: number;
+  distance_m: number;
+  device: string;
+  success_rate: number | null;
+  battery_used_percent: number | null;
+  valid_points: number;
+  rejected_points: number;
+}
+
+export interface AlertRow extends Person {
+  alert_id: string;
+  occurred_at: string;
+  received_at: string;
+  device: string;
+  alert_type: string;
+  severity: 'HIGH' | 'MEDIUM';
+  source_type: 'CONFIRMED' | 'INFERRED';
+  delayed: boolean;
+  status: 'OPEN' | 'ACKNOWLEDGED';
+  acknowledged_at: string | null;
+  acknowledged_by: string | null;
+}
+
+export interface LogRow extends Person {
+  log_id: string;
+  kind: 'ACTIVITY' | 'APPLICATION';
+  occurred_at: string;
+  received_at: string;
+  code: string;
+  severity: string | null;
+  source: 'CONFIRMED' | 'INFERRED' | null;
+  message: string | null;
+  details: Record<string, unknown>;
+  device: string;
+}
+
+export interface RoutePoint {
+  session_id: string;
+  event_time: string;
+  latitude: number;
+  longitude: number;
+  accuracy_m: number | null;
+  speed_mps: number | null;
+  battery_percent: number | null;
+  status: 'PENDING' | 'ACCEPTED' | 'REJECTED' | 'LOW_CONFIDENCE';
+  reason: string | null;
+  segment_distance_m: number;
+  gap_before: boolean;
+}
+
+export interface Route {
+  distance_m: number;
+  points: RoutePoint[];
+}

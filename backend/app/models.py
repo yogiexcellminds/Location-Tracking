@@ -61,6 +61,14 @@ class Region(Base):
     status: Mapped[str] = mapped_column(default="ACTIVE")
 
 
+class ManagerRegion(Base):
+    """A manager sees the engineers of these regions and of every region below them."""
+
+    __tablename__ = "manager_regions"
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.user_id"), primary_key=True)
+    region_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("regions.region_id"), primary_key=True)
+
+
 class Engineer(Base):
     __tablename__ = "engineers"
     engineer_id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)

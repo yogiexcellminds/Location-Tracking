@@ -1,7 +1,7 @@
 """Recalculates a session's points and the daily summaries they feed."""
 
 import uuid
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.models import DailySummary, GpsPoint, TrackingSession
 from app.services import gps
+from app.services.days import day_start as start_of
 from app.services.policy import TrackingPolicy
 
 
@@ -51,9 +52,8 @@ def recalculate(db: Session, session: TrackingSession, policy: TrackingPolicy) -
 
 
 def _summarise_day(db: Session, engineer_id: uuid.UUID, device_id: uuid.UUID, day: date) -> None:
-    tz = get_settings().tz
-    day_start = datetime.combine(day, time.min, tz).astimezone(UTC)
-    day_end = datetime.combine(day + timedelta(days=1), time.min, tz).astimezone(UTC)
+    day_start = start_of(day)
+    day_end = start_of(day + timedelta(days=1))
     points = db.execute(
         select(
             GpsPoint.session_id,

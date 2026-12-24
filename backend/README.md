@@ -22,10 +22,13 @@ TEST_DATABASE_URL=postgresql+psycopg://tracking:tracking@localhost:5432/tracking
 
 | Path | Contents |
 |---|---|
-| `app/routers/` | HTTP endpoints: `auth`, `mobile`, `admin` |
+| `app/routers/` | HTTP endpoints: `auth`, `mobile`, `portal`, `admin` |
 | `app/services/gps.py` | Point quality and distance rules, without database access |
 | `app/services/summaries.py` | Recalculation of sessions and daily summaries |
 | `app/services/alerts.py` | Which events raise alerts; silent phones |
+| `app/services/scope.py` | Which engineers a manager may see |
+| `app/services/reports.py` | Queries behind the portal's tables and exports |
+| `app/services/exports.py` | Excel, CSV and PDF files |
 | `app/services/policy.py` | Configurable thresholds |
 | `migrations/` | Database schema |
 
@@ -33,5 +36,9 @@ TEST_DATABASE_URL=postgresql+psycopg://tracking:tracking@localhost:5432/tracking
 
 - Replace the built-in sign-in with the chosen identity provider (`app/security.py`).
 - Put a TLS proxy in front, with rate limits, above all on `/api/v1/auth/token`.
+- Set `FORWARDED_ALLOW_IPS` to the proxy's address. Until then the audit log records the proxy's IP
+  address for portal users instead of their own.
+- Monthly region totals count an engineer's whole distance for the region they belong to now.
+- PDF exports use a built-in font that covers Latin script only. Excel and CSV have no such limit.
 - The tracking success rate counts every interval between start and end of a session. Grace
   periods and excused time still have to be agreed.

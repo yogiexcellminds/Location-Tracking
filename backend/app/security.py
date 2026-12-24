@@ -101,7 +101,17 @@ def current_engineer(user: User = Depends(current_user)) -> Engineer:
     return user.engineer
 
 
+def is_admin(user: User) -> bool:
+    return any(role.role_code == "ADMIN" for role in user.roles)
+
+
+def require_portal_user(user: User = Depends(current_user)) -> User:
+    if not any(role.role_code in ("ADMIN", "MANAGER") for role in user.roles):
+        raise ApiError(403, "NO_PORTAL_ACCESS", "This account cannot use the web portal.")
+    return user
+
+
 def require_admin(user: User = Depends(current_user)) -> User:
-    if not any(role.role_code == "ADMIN" for role in user.roles):
+    if not is_admin(user):
         raise ApiError(403, "FORBIDDEN", "Administrator access is required.")
     return user

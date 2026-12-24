@@ -15,6 +15,9 @@ class Settings(BaseSettings):
     access_token_minutes: int = 30
     refresh_token_days: int = 30
     org_timezone: str = "Asia/Kolkata"
+    # Map background of the web portal. Agree a provider and its terms before production.
+    map_tile_url: str = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+    map_attribution: str = "© OpenStreetMap contributors"
     max_batch_records: int = 500
     max_body_bytes: int = 1_000_000
 

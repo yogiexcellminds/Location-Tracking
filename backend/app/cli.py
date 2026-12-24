@@ -8,8 +8,18 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.db import get_engine
-from app.models import Engineer, Region, Role, User
+from app.demo import load_demo_data
+from app.models import Engineer, ManagerRegion, Region, Role, User
 from app.security import hash_password
+
+
+def find_or_create_region(db: Session, code: str) -> Region:
+    region = db.scalar(select(Region).where(Region.region_code == code))
+    if region is None:
+        region = Region(region_code=code, region_name=code)
+        db.add(region)
+        db.flush()
+    return region
 
 
 def create_user(args: argparse.Namespace, password: str) -> None:
@@ -22,19 +32,18 @@ def create_user(args: argparse.Namespace, password: str) -> None:
             roles=[role],
         )
         if args.role == "ENGINEER":
-            region = None
-            if args.region:
-                region = db.scalar(select(Region).where(Region.region_code == args.region))
-                if region is None:
-                    region = Region(region_code=args.region, region_name=args.region)
-                    db.add(region)
-                    db.flush()
+            region = find_or_create_region(db, args.region[0]) if args.region else None
             user.engineer = Engineer(
                 employee_code=args.employee_code,
                 engineer_type=args.type,
                 region_id=region.region_id if region else None,
             )
         db.add(user)
+        if args.role == "MANAGER":
+            db.flush()
+            for code in dict.fromkeys(args.region):
+                region = find_or_create_region(db, code)
+                db.add(ManagerRegion(user_id=user.user_id, region_id=region.region_id))
 
 
 def main() -> None:
@@ -48,8 +57,23 @@ def main() -> None:
     user.add_argument("--role", choices=["ENGINEER", "MANAGER", "ADMIN"], required=True)
     user.add_argument("--employee-code", help="required for engineers")
     user.add_argument("--type", choices=["SALES", "SERVICE"], default="SERVICE")
-    user.add_argument("--region", help="region code; created if it does not exist")
+    user.add_argument(
+        "--region",
+        action="append",
+        default=[],
+        help="region code, created if it does not exist; repeat it for a manager of several",
+    )
+    user.set_defaults(demo=False)
+    demo = commands.add_parser("load-demo-data", help="fill an empty database with sample trips")
+    demo.set_defaults(demo=True)
     args = parser.parse_args()
+    if args.demo:
+        load_demo_data()
+        return
+    if args.role == "MANAGER" and not args.region:
+        parser.error("--region is required for managers: it decides which engineers they see")
+    if args.role == "ENGINEER" and len(args.region) > 1:
+        parser.error("an engineer belongs to one region")
     if args.role == "ENGINEER" and not args.employee_code:
         parser.error("--employee-code is required for engineers")
     password = os.environ.get("NEW_PASSWORD") or getpass.getpass("Password: ")
