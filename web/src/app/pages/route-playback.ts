@@ -1,6 +1,6 @@
 import { httpResource } from '@angular/common/http';
 import { Component, computed, effect, inject, input, linkedSignal, signal } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { Auth } from '../core/auth';
 import { Format, addDays, duration, km } from '../core/format';
 import { AlertRow, Page, Route } from '../core/models';
@@ -16,7 +16,7 @@ const SPEEDS = [
 
 @Component({
   selector: 'app-route-playback',
-  imports: [LoadState, RouteMap],
+  imports: [LoadState, RouteMap, RouterLink],
   templateUrl: './route-playback.html',
   styleUrl: './route-playback.css',
 })
@@ -24,6 +24,8 @@ export class RoutePlayback {
   /** From the address, so a route can be bookmarked or sent to a colleague. */
   readonly engineer = input<string>();
   readonly day = input<string>();
+  /** One trip of the day; without it, or with one of another day, the whole day is shown. */
+  readonly trip = input<string>();
 
   protected readonly format = inject(Format);
   protected readonly me = inject(Auth).me;
@@ -47,7 +49,18 @@ export class RoutePlayback {
   protected readonly loaded = computed(() =>
     this.route.hasValue() ? this.route.value() : undefined,
   );
-  protected readonly track = computed(() => buildTrack(this.loaded()?.points ?? []));
+  protected readonly chosen = computed(() =>
+    this.loaded()?.trips.find(({ trip_id }) => trip_id === this.trip()),
+  );
+  private readonly points = computed(() => {
+    const points = this.loaded()?.points ?? [];
+    const trip = this.chosen();
+    return trip ? points.filter(({ session_id }) => session_id === trip.trip_id) : points;
+  });
+  protected readonly distance = computed(() =>
+    this.points().reduce((sum, point) => sum + point.segment_distance_m, 0),
+  );
+  protected readonly track = computed(() => buildTrack(this.points()));
   protected readonly counted = computed(
     () => this.track()?.stretches.reduce((sum, { points }) => sum + points.length, 0) ?? 0,
   );
@@ -59,12 +72,15 @@ export class RoutePlayback {
       more: `until ${this.format.time(gap.to.at)}, ${duration(gap.to.at - gap.from.at)}`,
       alert: false,
     }));
-    const alerts = (this.dayAlerts.hasValue() ? this.dayAlerts.value().items : []).map((row) => ({
-      at: Date.parse(row.occurred_at),
-      text: this.format.event(row.alert_type),
-      more: row.source_type === 'INFERRED' ? 'inferred, not reported by the phone' : '',
-      alert: true,
-    }));
+    const trip = this.chosen();
+    const alerts = (this.dayAlerts.hasValue() ? this.dayAlerts.value().items : [])
+      .filter((row) => !trip || row.session_id === trip.trip_id)
+      .map((row) => ({
+        at: Date.parse(row.occurred_at),
+        text: this.format.event(row.alert_type),
+        more: row.source_type === 'INFERRED' ? 'inferred, not reported by the phone' : '',
+        alert: true,
+      }));
     return [...gaps, ...alerts].sort((a, b) => a.at - b.at);
   });
 
@@ -97,8 +113,12 @@ export class RoutePlayback {
     });
   }
 
-  protected choose(change: { engineer?: string; day?: string }): void {
-    void this.router.navigate([], { queryParams: change, queryParamsHandling: 'merge' });
+  /** Another engineer or day has other trips, so it starts with the whole day again. */
+  protected choose(change: { engineer?: string; day?: string; trip?: string | null }): void {
+    void this.router.navigate([], {
+      queryParams: { trip: null, ...change },
+      queryParamsHandling: 'merge',
+    });
   }
 
   protected moveDay(days: number): void {

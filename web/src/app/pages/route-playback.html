@@ -22,6 +22,21 @@
       (change)="choose({ day: $any($event.target).value || today })"
     />
   </label>
+  @if (loaded(); as route) {
+    @if (route.trips.length) {
+      <label
+        >Trip
+        <select (change)="choose({ trip: $any($event.target).value || null })">
+          <option value="" [selected]="!chosen()">
+            Whole day ({{ route.trips.length }} {{ route.trips.length === 1 ? 'trip' : 'trips' }})
+          </option>
+          @for (row of route.trips; track row.trip_id) {
+            <option [value]="row.trip_id" [selected]="row === chosen()">{{ row.name }}</option>
+          }
+        </select>
+      </label>
+    }
+  }
   <button type="button" (click)="moveDay(-1)">Previous day</button>
   <button type="button" [disabled]="date() >= today" (click)="moveDay(1)">Next day</button>
 </div>
@@ -85,8 +100,11 @@
       />
       @if (track(); as track) {
         <p class="total">
-          <strong>{{ km(loaded()!.distance_m) }} km</strong> travelled
+          <strong>{{ km(distance()) }} km</strong> travelled
         </p>
+        @if (chosen(); as trip) {
+          <p><a [routerLink]="['/trips', trip.trip_id]">Trip details</a></p>
+        }
         <dl>
           <dt>First point</dt>
           <dd>{{ format.time(track.start) }}</dd>
@@ -129,7 +147,7 @@
               </span>
             </li>
           } @empty {
-            <li>None on this day.</li>
+            <li>{{ chosen() ? 'None on this trip.' : 'None on this day.' }}</li>
           }
         </ol>
       }

@@ -146,6 +146,7 @@ def get_route(engineer_id: uuid.UUID, day: date, user: PortalUser, db: Db) -> di
     points = _rows(db, reports.route_points(who, day))
     return {
         "distance_m": sum(p["segment_distance_m"] for p in points),
+        "trips": _rows(db, reports.trips_of_day(who, day)),
         "points": points,
     }
 

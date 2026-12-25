@@ -278,6 +278,7 @@ def alerts(
         _people(
             select(
                 TrackingAlert.alert_id,
+                TrackingAlert.session_id,
                 TrackingAlert.occurred_at,
                 TrackingAlert.created_at.label("received_at"),
                 *_PERSON,
@@ -383,6 +384,19 @@ def trips(who: Select, first: date | None = None, last: date | None = None) -> S
 
 def trip(who: Select, trip_id: uuid.UUID) -> Select:
     return trips(who).where(TrackingSession.session_id == trip_id)
+
+
+def trips_of_day(who: Select, day: date) -> Select:
+    """Trips with points on the day, in time order, including one that began the day before."""
+    recorded = select(GpsPoint.session_id).where(
+        GpsPoint.engineer_id.in_(who), _between(GpsPoint.event_time, day, day)
+    )
+    return (
+        trips(who)
+        .where(TrackingSession.session_id.in_(recorded))
+        .order_by(None)
+        .order_by(TrackingSession.started_at, TrackingSession.session_id)
+    )
 
 
 def trip_point_counts(trip_id: uuid.UUID) -> Select:
