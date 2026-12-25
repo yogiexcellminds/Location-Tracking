@@ -1,7 +1,10 @@
+import 'dart:convert';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'tracker_status.dart';
+import 'trip.dart';
 
 /// A failure with a message that can be shown to the engineer.
 class TrackerException implements Exception {
@@ -23,6 +26,10 @@ abstract interface class TrackerPlatform {
   /// Applies from the next trip. Null follows the organisation's interval.
   Future<void> chooseInterval(int? seconds);
   Future<void> sync();
+
+  /// The engineer's own trips, newest first. Needs a connection.
+  Future<TripPage> trips({int offset = 0});
+  Future<Trip> trip(String id);
 
   /// Checks phone settings again and resumes tracking if Android had stopped it.
   Future<void> refresh();
@@ -61,6 +68,13 @@ class ChannelTrackerPlatform implements TrackerPlatform {
   Future<void> sync() => _call('sync');
 
   @override
+  Future<TripPage> trips({int offset = 0}) async =>
+      TripPage.fromJson(await _read('trips', {'offset': offset}));
+
+  @override
+  Future<Trip> trip(String id) async => Trip.fromJson(await _read('trip', {'id': id}));
+
+  @override
   Future<void> refresh() => _call('refresh');
 
   @override
@@ -71,9 +85,12 @@ class ChannelTrackerPlatform implements TrackerPlatform {
   Future<void> logError(String code, String message) =>
       _call('logError', {'code': code, 'message': message});
 
-  Future<void> _call(String method, [Map<String, Object?>? arguments]) async {
+  Future<Map<String, Object?>> _read(String method, Map<String, Object?> arguments) async =>
+      jsonDecode((await _call(method, arguments))!) as Map<String, Object?>;
+
+  Future<String?> _call(String method, [Map<String, Object?>? arguments]) async {
     try {
-      await _methods.invokeMethod<void>(method, arguments);
+      return await _methods.invokeMethod<String>(method, arguments);
     } on PlatformException catch (e) {
       throw TrackerException(e.message ?? 'Something went wrong. Try again.');
     }

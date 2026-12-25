@@ -170,6 +170,24 @@ class Tracker internal constructor(
     }
 
     // endregion
+    // region Trip history
+
+    /** Trips live on the server, so one that is not uploaded yet is not in the list. */
+    fun trips(offset: Int): JSONObject = readTrips("/mobile/trips?offset=$offset")
+
+    fun trip(id: String): JSONObject = readTrips("/mobile/trips/${UUID.fromString(id)}")
+
+    private fun readTrips(path: String): JSONObject = try {
+        api.call("GET", path)
+    } catch (e: ApiException) {
+        throw TrackerException(e.message!!)
+    } catch (_: SignInRequiredException) {
+        throw TrackerException("Your sign-in has expired. Sign out and sign in again.")
+    } catch (_: IOException) {
+        throw TrackerException("Cannot reach the server. Trips are shown when you are online.")
+    }
+
+    // endregion
     // region Recording
 
     fun recordLocation(location: Location) {

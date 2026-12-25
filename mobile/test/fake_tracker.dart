@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:fieldtracker/src/app.dart';
 import 'package:fieldtracker/src/tracking/tracker_platform.dart';
 import 'package:fieldtracker/src/tracking/tracker_status.dart';
+import 'package:fieldtracker/src/tracking/trip.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -12,6 +13,8 @@ class FakeTracker implements TrackerPlatform {
   TrackerStatus current;
   final calls = <String>[];
   TrackerException? failure;
+  List<Trip> history = [];
+  int pageSize = 30;
 
   Future<void> _record(String call) async {
     calls.add(call);
@@ -34,6 +37,19 @@ class FakeTracker implements TrackerPlatform {
   Future<void> sync() => _record('sync');
   @override
   Future<void> refresh() async {}
+  @override
+  Future<TripPage> trips({int offset = 0}) async {
+    await _record('trips $offset');
+    final rest = history.skip(offset);
+    return TripPage(rest.take(pageSize).toList(), more: rest.length > pageSize);
+  }
+
+  @override
+  Future<Trip> trip(String id) async {
+    await _record('trip $id');
+    return history.firstWhere((trip) => trip.id == id);
+  }
+
   @override
   Future<void> openSettings(SettingsTarget target) => _record('open ${target.name}');
   @override
