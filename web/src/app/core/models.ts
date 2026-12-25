@@ -66,6 +66,8 @@ export interface ReportRow extends Person {
 
 export interface AlertRow extends Person {
   alert_id: string;
+  /** The trip it happened in, if any. */
+  session_id: string | null;
   occurred_at: string;
   received_at: string;
   device: string;
@@ -107,6 +109,8 @@ export interface RoutePoint {
 
 export interface Route {
   distance_m: number;
+  /** Those with points on the day, in time order. */
+  trips: TripRow[];
   points: RoutePoint[];
 }
 

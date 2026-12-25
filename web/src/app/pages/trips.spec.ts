@@ -1,11 +1,22 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { Component, input } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { Auth } from '../core/auth';
 import { TripRow } from '../core/models';
+import { RouteMap } from '../shared/route-map';
+import { RoutePlayback } from './route-playback';
 import { TripDetails } from './trip-details';
 import { Trips } from './trips';
+
+/** The real map needs a canvas, which jsdom does not have. */
+@Component({ selector: 'app-route-map', template: '' })
+class NoMap {
+  readonly track = input<unknown>();
+  readonly position = input<unknown>();
+  readonly showNotCounted = input<boolean>();
+}
 
 const settle = () => new Promise((resolve) => setTimeout(resolve));
 const auth = {
@@ -13,6 +24,7 @@ const auth = {
     timezone: 'Asia/Kolkata',
     regions: [],
     engineers: [],
+    event_labels: {},
     map: { tile_url: '', attribution: '' },
   }),
 };
@@ -43,6 +55,10 @@ describe('trips', () => {
         provideRouter([]),
         { provide: Auth, useValue: auth },
       ],
+    });
+    TestBed.overrideComponent(RoutePlayback, {
+      remove: { imports: [RouteMap] },
+      add: { imports: [NoMap] },
     });
     server = TestBed.inject(HttpTestingController);
   });
@@ -76,5 +92,55 @@ describe('trips', () => {
     await settle();
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toContain('Trip was not found.');
+  });
+
+  it('plays back one trip of a day with only its own points and alerts', async () => {
+    const points = [
+      ['t1', '01:40', 0],
+      ['t1', '01:41', 500],
+      ['t2', '05:00', 0],
+      ['t2', '05:01', 700],
+    ].map(([session_id, time, segment_distance_m]) => ({
+      session_id,
+      event_time: `2026-12-25T${time}:00Z`,
+      latitude: 18.5,
+      longitude: 73.8,
+      accuracy_m: null,
+      battery_percent: null,
+      status: 'ACCEPTED',
+      segment_distance_m,
+    }));
+    const alert = (session_id: string, alert_type: string) => ({
+      session_id,
+      alert_type,
+      occurred_at: '2026-12-25T01:40:30Z',
+    });
+    const fixture = TestBed.createComponent(RoutePlayback);
+    const page: HTMLElement = fixture.nativeElement;
+    fixture.componentRef.setInput('engineer', 'e1');
+    fixture.componentRef.setInput('day', '2026-12-25');
+    fixture.detectChanges();
+    server
+      .expectOne((request) => request.url === '/api/v1/routes')
+      .flush({ distance_m: 1200, trips: [ended, active], points });
+    server
+      .expectOne((request) => request.url === '/api/v1/alerts')
+      .flush({ total: 2, items: [alert('t1', 'GPS_OFF'), alert('t2', 'REBOOTED')] });
+    await settle();
+    fixture.detectChanges();
+    expect(page.querySelector('.total')!.textContent).toContain('1.20 km');
+    expect(page.querySelector('.happenings')!.textContent).toContain('Tracking was off');
+
+    fixture.componentRef.setInput('trip', 't1');
+    fixture.detectChanges();
+    expect(page.querySelector('.total')!.textContent).toContain('0.50 km');
+    const happenings = page.querySelector('.happenings')!.textContent;
+    expect(happenings).toContain('GPS_OFF');
+    expect(happenings).not.toContain('REBOOTED');
+    expect(happenings).not.toContain('Tracking was off');
+
+    fixture.componentRef.setInput('trip', 'of another day');
+    fixture.detectChanges();
+    expect(page.querySelector('.total')!.textContent).toContain('1.20 km');
   });
 });

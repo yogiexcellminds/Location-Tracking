@@ -139,3 +139,35 @@ def test_manager_sees_only_trips_of_their_regions(db, client, rahul, priya):
     assert ([t["trip_id"] for t in page["items"]], page["total"]) == ([theirs], 1)
     assert get(f"/trips/{theirs}").status_code == 200
     assert get(f"/trips/{other}").status_code == 404
+
+
+def test_route_of_a_day_names_its_trips(db, client, rahul, priya):
+    add_user(db, "boss", "ADMIN")
+    # 23:58 the evening before until 00:02, then two trips on the day itself.
+    overnight = drive(rahul, datetime(2025, 12, 24, 18, 28, tzinfo=UTC))
+    first = drive(rahul, MORNING)
+    second = drive(rahul, MORNING + timedelta(hours=1), end=False)
+    drive(rahul, MORNING + timedelta(days=1))
+    drive(priya, MORNING)
+    get = sign_in(client, "boss")
+    engineer = next(
+        t["engineer_id"] for t in get("/trips").json()["items"] if t["engineer"] == "Rahul"
+    )
+    route = get("/routes", engineer_id=engineer, day=DAY).json()
+    assert [t["trip_id"] for t in route["trips"]] == [overnight, first, second]
+    assert route["trips"][1]["name"] == "2025-12-25_07-10_Rahul"
+    assert {p["session_id"] for p in route["points"]} == {overnight, first, second}
+
+
+def test_alerts_say_which_trip_they_belong_to(db, client, rahul):
+    add_user(db, "boss", "ADMIN")
+    trip_id = drive(rahul, MORNING)
+    event = {
+        "client_record_id": str(uuid.uuid4()),
+        "session_id": trip_id,
+        "event_type": "GPS_DISABLED",
+        "event_time": MORNING.isoformat(),
+        "detection_source": "CONFIRMED",
+    }
+    rahul.batch("/device-events/batch", [event])
+    assert sign_in(client, "boss")("/alerts").json()["items"][0]["session_id"] == trip_id

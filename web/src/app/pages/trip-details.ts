@@ -69,8 +69,12 @@ import { RouteMap } from '../shared/route-map';
           }
           <a
             routerLink="/routes"
-            [queryParams]="{ engineer: trip.engineer_id, day: format.dayOf(trip.started_at) }"
-            >Play back the whole day</a
+            [queryParams]="{
+              engineer: trip.engineer_id,
+              day: format.dayOf(trip.started_at),
+              trip: trip.trip_id,
+            }"
+            >Play back this trip</a
           >
         </aside>
       </div>

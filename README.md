@@ -56,7 +56,7 @@ Each Start and Stop of tracking is one trip, named after its start and the engin
 `2026-12-25_07-10_Rahul`. Spaces in a name become hyphens. The name is worked out from the current
 display name, not stored, so correcting a person's name also corrects their trips. Engineers see
 their own trips in the app, under My trips; administrators see everyone's in the portal, and
-managers those of their regions. A trip stays "in progress" until the phone has uploaded its end.
+managers those of their regions. Route playback shows an engineer's whole day or one of its trips. A trip stays "in progress" until the phone has uploaded its end.
 
 ## Values that need a decision
 
