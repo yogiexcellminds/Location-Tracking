@@ -6,7 +6,7 @@ GPS location tracking for sales and service engineers.
 |---|---|---|
 | `mobile/` | Android app: Flutter screens, Kotlin tracking service | First working version |
 | `backend/` | FastAPI + PostgreSQL/PostGIS API used by the app | First working version |
-| `web/` | Angular portal for managers and administrators: route playback, reports, alerts, logs, exports, administration | First working version |
+| `web/` | Angular portal for managers and administrators: trips, route playback, reports, alerts, logs, exports, administration | First working version |
 
 ## Run the backend
 
@@ -49,6 +49,14 @@ see [mobile/README.md](mobile/README.md).
 3. The server judges the points in time order and adds up the distance between accepted ones. The
    rules are described in [`backend/app/services/gps.py`](backend/app/services/gps.py). Rejected
    points are kept, with the reason.
+
+## Trips
+
+Each Start and Stop of tracking is one trip, named after its start and the engineer, such as
+`2026-12-25_07-10_Rahul`. Spaces in a name become hyphens. The name is worked out from the current
+display name, not stored, so correcting a person's name also corrects their trips. Engineers see
+their own trips in the app, under My trips; administrators see everyone's in the portal, and
+managers those of their regions. A trip stays "in progress" until the phone has uploaded its end.
 
 ## Values that need a decision
 

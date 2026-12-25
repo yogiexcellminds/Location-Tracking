@@ -79,6 +79,7 @@ export class Shell {
   protected readonly auth = inject(Auth);
   protected readonly links = [
     { path: '/engineers', label: 'Engineers' },
+    { path: '/trips', label: 'Trips' },
     { path: '/routes', label: 'Route playback' },
     { path: '/reports', label: 'Reports' },
     { path: '/alerts', label: 'Alerts' },

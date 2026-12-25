@@ -5,9 +5,9 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Header
+from fastapi import APIRouter, Depends, Header, Query
 from pydantic import BaseModel, ValidationError
-from sqlalchemy import select
+from sqlalchemy import Select, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -40,7 +40,7 @@ from app.schemas import (
     SessionStart,
 )
 from app.security import current_engineer
-from app.services import alerts, policy, summaries
+from app.services import alerts, policy, reports, summaries
 
 router = APIRouter(tags=["mobile"])
 
@@ -158,6 +158,31 @@ def end_session(
         db.flush()
         summaries.recalculate(db, session, policy.load(db))
     return SessionOut.model_validate(session)
+
+
+def _own(engineer: Engineer) -> Select:
+    return select(Engineer.engineer_id).where(Engineer.engineer_id == engineer.engineer_id)
+
+
+@router.get("/mobile/trips")
+def list_own_trips(
+    engineer: CurrentEngineer,
+    db: Db,
+    limit: Annotated[int, Query(ge=1, le=100)] = 30,
+    offset: Annotated[int, Query(ge=0, le=10_000_000)] = 0,
+) -> dict[str, Any]:
+    # One more than asked for tells whether there is another page.
+    query = reports.trips(_own(engineer)).limit(limit + 1).offset(offset)
+    rows = [dict(row) for row in db.execute(query).mappings()]
+    return {"items": rows[:limit], "more": len(rows) > limit}
+
+
+@router.get("/mobile/trips/{trip_id}")
+def get_own_trip(trip_id: uuid.UUID, engineer: CurrentEngineer, db: Db) -> dict[str, Any]:
+    trip = db.execute(reports.trip(_own(engineer), trip_id)).mappings().first()
+    if trip is None:
+        raise ApiError(404, "TRIP_NOT_FOUND", "Trip was not found.")
+    return {**trip, **db.execute(reports.trip_point_counts(trip_id)).mappings().one()}
 
 
 def _ingest(

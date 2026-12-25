@@ -110,6 +110,23 @@ export interface Route {
   points: RoutePoint[];
 }
 
+/** One Start and Stop of tracking in the app. */
+export interface TripRow extends Person {
+  trip_id: string;
+  name: string;
+  device: string;
+  started_at: string;
+  /** Null until the phone has reported the stop. */
+  ended_at: string | null;
+  status: 'ACTIVE' | 'ENDED';
+  interval_seconds: number;
+  distance_m: number;
+}
+
+export interface Trip extends TripRow {
+  points: RoutePoint[];
+}
+
 export interface UserRow {
   user_id: string;
   username: string;

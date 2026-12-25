@@ -155,6 +155,26 @@ class PageQuery(Filters):
     offset: Offset = 0
 
 
+@router.get("/trips")
+def list_trips(user: PortalUser, db: Db, query: Annotated[PageQuery, Query()]) -> dict[str, Any]:
+    who = scope.engineers(user, query.engineer_id, query.region_id)
+    trips = reports.trips(who, query.from_date, query.to_date)
+    # Not _page: its total distance would add up every point of every trip.
+    return {
+        "total": db.scalar(select(func.count()).select_from(trips.order_by(None).subquery())),
+        "items": _rows(db, trips.limit(query.limit).offset(query.offset)),
+    }
+
+
+@router.get("/trips/{trip_id}")
+def get_trip(trip_id: uuid.UUID, user: PortalUser, db: Db) -> dict[str, Any]:
+    who = scope.engineers(user)
+    trip = db.execute(reports.trip(who, trip_id)).mappings().first()
+    if trip is None:
+        raise ApiError(404, "TRIP_NOT_FOUND", "Trip was not found.")
+    return {**trip, "points": _rows(db, reports.trip_points(who, trip_id))}
+
+
 @router.get("/reports/{report}")
 def get_report(
     report: Literal[

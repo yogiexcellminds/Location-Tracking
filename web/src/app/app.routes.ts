@@ -19,6 +19,16 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/engineers').then((m) => m.Engineers),
       },
       {
+        path: 'trips',
+        title: 'Trips',
+        loadComponent: () => import('./pages/trips').then((m) => m.Trips),
+      },
+      {
+        path: 'trips/:id',
+        title: 'Trip details',
+        loadComponent: () => import('./pages/trip-details').then((m) => m.TripDetails),
+      },
+      {
         path: 'routes',
         title: 'Route playback',
         loadComponent: () => import('./pages/route-playback').then((m) => m.RoutePlayback),

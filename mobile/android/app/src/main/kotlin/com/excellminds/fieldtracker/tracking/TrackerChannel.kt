@@ -7,6 +7,8 @@ import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import org.json.JSONObject
+import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.atomic.AtomicBoolean
@@ -19,6 +21,8 @@ class TrackerChannel(private val activity: Activity, messenger: BinaryMessenger)
     private val worker = Executors.newSingleThreadExecutor()
     // Separate, so that the screen keeps updating while a slow request occupies the worker.
     private val statusWorker = Executors.newSingleThreadExecutor()
+    // Separate, so that Stop does not wait for the trip history to load.
+    private val reader = Executors.newSingleThreadExecutor()
     private val methods = MethodChannel(messenger, "fieldtracker/tracker")
     private val events = EventChannel(messenger, "fieldtracker/status")
     private val statusQueued = AtomicBoolean()
@@ -48,6 +52,7 @@ class TrackerChannel(private val activity: Activity, messenger: BinaryMessenger)
         events.setStreamHandler(null)
         worker.shutdown()
         statusWorker.shutdown()
+        reader.shutdown()
     }
 
     private fun handle(call: MethodCall, result: MethodChannel.Result) {
@@ -67,6 +72,8 @@ class TrackerChannel(private val activity: Activity, messenger: BinaryMessenger)
                 tracker.resumeIfActive()
                 tracker.changed()
             }
+            "trips" -> reading(result) { tracker.trips(call.argument("offset")!!) }
+            "trip" -> reading(result) { tracker.trip(call.argument("id")!!) }
             "logError" -> inBackground(result) {
                 tracker.log("ERROR", call.argument("code")!!, call.argument("message")!!)
             }
@@ -78,11 +85,18 @@ class TrackerChannel(private val activity: Activity, messenger: BinaryMessenger)
         }
     }
 
-    private fun inBackground(result: MethodChannel.Result, work: () -> Unit) {
-        worker.execute {
+    private fun inBackground(result: MethodChannel.Result, work: () -> Unit) =
+        run(worker, result) { work(); null }
+
+    /** The server's JSON goes to Flutter as text and is read there. */
+    private fun reading(result: MethodChannel.Result, work: () -> JSONObject) =
+        run(reader, result) { work().toString() }
+
+    private fun run(executor: Executor, result: MethodChannel.Result, work: () -> String?) {
+        executor.execute {
             try {
-                work()
-                main.post { result.success(null) }
+                val value = work()
+                main.post { result.success(value) }
             } catch (e: TrackerException) {
                 main.post { result.error("tracker", e.message, null) }
             } catch (e: Exception) {

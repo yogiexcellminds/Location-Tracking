@@ -3,6 +3,7 @@
 Each function takes `who`, the engineers the user may see (services/scope.py).
 """
 
+import uuid
 from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy import (
@@ -344,8 +345,56 @@ def logs(
     return query.order_by(entry.c.occurred_at.desc(), entry.c.log_id)
 
 
-def route_points(who: Select, day: date) -> Select:
-    """Every point of the day, including the ones that do not count, with the reason."""
+def trips(who: Select, first: date | None = None, last: date | None = None) -> Select:
+    """One row per Start and Stop of tracking, newest first. A trip belongs to the day it started.
+
+    The name is worked out here and nowhere else, so every screen shows the same one.
+    """
+    started = func.timezone(get_settings().org_timezone, TrackingSession.started_at)
+    person = func.regexp_replace(func.trim(User.display_name), r"\s+", "-", "g")
+    distance = (
+        select(func.coalesce(func.sum(GpsPoint.segment_distance_m), 0))
+        .where(GpsPoint.session_id == TrackingSession.session_id)
+        .scalar_subquery()
+    )
+    return (
+        _people(
+            select(
+                TrackingSession.session_id.label("trip_id"),
+                func.concat(func.to_char(started, "YYYY-MM-DD_HH24-MI"), "_", person).label("name"),
+                *_PERSON,
+                _DEVICE,
+                TrackingSession.started_at,
+                TrackingSession.ended_at,
+                TrackingSession.status,
+                TrackingSession.interval_seconds,
+                distance.label("distance_m"),
+            ),
+            TrackingSession.engineer_id,
+        )
+        .join(Device, Device.device_id == TrackingSession.device_id)
+        .where(
+            TrackingSession.engineer_id.in_(who),
+            _between(TrackingSession.started_at, first, last),
+        )
+        .order_by(TrackingSession.started_at.desc(), TrackingSession.session_id)
+    )
+
+
+def trip(who: Select, trip_id: uuid.UUID) -> Select:
+    return trips(who).where(TrackingSession.session_id == trip_id)
+
+
+def trip_point_counts(trip_id: uuid.UUID) -> Select:
+    used = GpsPoint.validation_status == "ACCEPTED"
+    return select(
+        func.count().filter(used).label("points_used"),
+        func.count().filter(~used).label("points_not_used"),
+    ).where(GpsPoint.session_id == trip_id)
+
+
+def _points(who: Select) -> Select:
+    """Every point, including the ones that do not count, with the reason."""
     return (
         select(
             GpsPoint.session_id,
@@ -361,6 +410,14 @@ def route_points(who: Select, day: date) -> Select:
             GpsPoint.segment_distance_m,
             GpsPoint.gap_before,
         )
-        .where(GpsPoint.engineer_id.in_(who), _between(GpsPoint.event_time, day, day))
+        .where(GpsPoint.engineer_id.in_(who))
         .order_by(GpsPoint.event_time, GpsPoint.client_record_id)
     )
+
+
+def route_points(who: Select, day: date) -> Select:
+    return _points(who).where(_between(GpsPoint.event_time, day, day))
+
+
+def trip_points(who: Select, trip_id: uuid.UUID) -> Select:
+    return _points(who).where(GpsPoint.session_id == trip_id)

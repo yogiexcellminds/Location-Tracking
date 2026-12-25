@@ -1,12 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../tracking/tracker_platform.dart';
 import '../tracking/tracker_status.dart';
+import 'fact.dart';
 import 'setup_items.dart';
+import 'trips_screen.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({required this.status, super.key});
@@ -124,6 +125,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     ),
               onChooseInterval: _busy ? null : _chooseInterval,
             ),
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.route),
+                title: const Text('My trips'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(builder: (_) => const TripsScreen()),
+                ),
+              ),
+            ),
             if (items.isNotEmpty || hasManufacturerSetting(status.phone))
               _SetupCard(
                 items: items,
@@ -139,19 +151,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 }
 
-String _time(DateTime? time) {
-  if (time == null) return 'Not yet';
-  final now = DateTime.now();
-  final today = DateUtils.isSameDay(time, now);
-  return (today ? DateFormat.jm() : DateFormat.MMMd().add_jm()).format(time);
-}
-
-String _interval(int seconds) => switch (seconds) {
-  60 => 'Every minute',
-  < 60 => 'Every $seconds seconds',
-  _ => 'Every ${seconds ~/ 60} minutes',
-};
-
 /// Null seconds means the organisation's interval; closing the dialog returns no choice at all.
 typedef _IntervalChoice = ({int? seconds});
 
@@ -162,7 +161,7 @@ class _IntervalDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final organisation = _interval(status.organisationIntervalSeconds);
+    final organisation = intervalText(status.organisationIntervalSeconds);
     return AlertDialog(
       title: const Text('Record location'),
       scrollable: true,
@@ -179,7 +178,7 @@ class _IntervalDialog extends StatelessWidget {
           ),
           _option(context, null, 'Set by your organisation', organisation),
           for (final seconds in status.intervalOptions)
-            _option(context, seconds, _interval(seconds)),
+            _option(context, seconds, intervalText(seconds)),
         ],
       ),
       actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel'))],
@@ -277,12 +276,12 @@ class _TrackingCard extends StatelessWidget {
             Text(text, textAlign: TextAlign.center),
             const SizedBox(height: 16),
             if (status.sessionActive) ...[
-              _Fact('Started', _time(status.sessionStartedAt)),
-              _Fact('Last location', _time(status.lastPointAt)),
+              Fact('Started', timeText(status.sessionStartedAt)),
+              Fact('Last location', timeText(status.lastPointAt)),
             ],
-            _Fact('Records location', _interval(status.intervalSeconds)),
+            Fact('Records location', intervalText(status.intervalSeconds)),
             if (status.nextIntervalSeconds != status.intervalSeconds)
-              _Fact('From your next trip', _interval(status.nextIntervalSeconds)),
+              Fact('From your next trip', intervalText(status.nextIntervalSeconds)),
             Align(
               alignment: Alignment.centerRight,
               child: TextButton(onPressed: onChooseInterval, child: const Text('Change how often')),
@@ -361,13 +360,13 @@ class _SyncCard extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
         child: Column(
           children: [
-            _Fact('Connection', status.online ? 'Online' : 'Offline'),
-            _Fact('Waiting to upload', pending == 1 ? '1 record' : '$pending records'),
-            _Fact('Last upload', _time(status.lastSyncAt)),
+            Fact('Connection', status.online ? 'Online' : 'Offline'),
+            Fact('Waiting to upload', pending == 1 ? '1 record' : '$pending records'),
+            Fact('Last upload', timeText(status.lastSyncAt)),
             if (status.rejected > 0)
-              _Fact('Not accepted by the server', '${status.rejected}, kept on this phone'),
+              Fact('Not accepted by the server', '${status.rejected}, kept on this phone'),
             if (status.othersPending > 0)
-              _Fact('From an earlier user', '${status.othersPending}, upload when they sign in'),
+              Fact('From an earlier user', '${status.othersPending}, upload when they sign in'),
             Align(
               alignment: Alignment.centerRight,
               child: TextButton(onPressed: onSync, child: const Text('Upload now')),
@@ -392,38 +391,13 @@ class _PhoneCard extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
         child: Column(
           children: [
-            if (status.employeeCode case final code?) _Fact('Employee code', code),
-            _Fact('Phone', '${phone.manufacturer} ${phone.model}'),
-            _Fact('Android version', phone.androidVersion),
-            _Fact('App version', phone.appVersion),
-            if (phone.batteryPercent case final battery?) _Fact('Battery', '$battery%'),
+            if (status.employeeCode case final code?) Fact('Employee code', code),
+            Fact('Phone', '${phone.manufacturer} ${phone.model}'),
+            Fact('Android version', phone.androidVersion),
+            Fact('App version', phone.appVersion),
+            if (phone.batteryPercent case final battery?) Fact('Battery', '$battery%'),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _Fact extends StatelessWidget {
-  const _Fact(this.label, this.value);
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Text(label, style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
-          ),
-          const SizedBox(width: 12),
-          Flexible(child: Text(value, textAlign: TextAlign.end)),
-        ],
       ),
     );
   }

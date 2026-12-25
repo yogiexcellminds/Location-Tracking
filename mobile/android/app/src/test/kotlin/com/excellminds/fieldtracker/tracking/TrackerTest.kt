@@ -92,6 +92,7 @@ private class FakeApi : Dispatcher() {
                 json("results" to JSONArray(results))
             }
             path.startsWith("/tracking/sessions") -> json("status" to "ok")
+            path.startsWith("/mobile/trips") -> json("path" to path)
             else -> error(404, "NOT_FOUND")
         }
     }
@@ -375,5 +376,42 @@ class TrackerTest {
         newTracker().apply { reconcile() }.sync()
         val event = api.event("APP_FORCE_STOPPED")!!
         assertEquals(java.time.Instant.ofEpochMilli(stoppedAt).toString(), event.getString("event_time"))
+    }
+
+    @Test
+    fun tripHistoryIsReadFromTheServer() {
+        tracker.signIn("asha", "secret")
+        val id = "7f0c2f4e-52a5-4a53-9b51-3b0f5f0f7a11"
+        assertEquals("/mobile/trips?offset=30", tracker.trips(30).getString("path"))
+        assertEquals("/mobile/trips/$id", tracker.trip(id).getString("path"))
+        server.shutdown()
+        val error = assertThrows(TrackerException::class.java) { tracker.trips(0) }
+        assertTrue(error.message!!.contains("online"))
+    }
+
+    @Test
+    fun tripHistoryExplainsAnExpiredSignIn() {
+        tracker.signIn("asha", "secret")
+        api.acceptedToken = 2
+        api.sessionExpired = true
+        val error = assertThrows(TrackerException::class.java) { tracker.trips(0) }
+        assertTrue(error.message!!.contains("expired"))
+    }
+
+    @Test
+    fun startingAgainIsANewTrip() {
+        tracker.signIn("asha", "secret")
+        repeat(2) {
+            tracker.startTracking()
+            tracker.stopTracking()
+        }
+        tracker.sync()
+        val started = api.calls.filter { it.path == "/tracking/sessions" }
+            .map { it.body.getString("session_id") }
+        assertEquals(2, started.distinct().size)
+        assertEquals(
+            started.map { "/tracking/sessions/$it" },
+            api.paths().filter { it.startsWith("/tracking/sessions/") },
+        )
     }
 }

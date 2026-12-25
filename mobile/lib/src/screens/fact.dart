@@ -1,0 +1,41 @@
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
+
+String timeText(DateTime? time) {
+  if (time == null) return 'Not yet';
+  final now = DateTime.now();
+  final today = DateUtils.isSameDay(time, now);
+  return (today ? DateFormat.jm() : DateFormat.MMMd().add_jm()).format(time);
+}
+
+String intervalText(int seconds) => switch (seconds) {
+  60 => 'Every minute',
+  < 60 => 'Every $seconds seconds',
+  _ => 'Every ${seconds ~/ 60} minutes',
+};
+
+/// One line of a card: what it is on the left, its value on the right.
+class Fact extends StatelessWidget {
+  const Fact(this.label, this.value, {super.key});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Text(label, style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
+          ),
+          const SizedBox(width: 12),
+          Flexible(child: Text(value, textAlign: TextAlign.end)),
+        ],
+      ),
+    );
+  }
+}

@@ -88,3 +88,7 @@ export function duration(milliseconds: number): string {
   const minutes = Math.round(milliseconds / 60_000);
   return minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
 }
+
+export function tripDuration(trip: { started_at: string; ended_at: string | null }): string {
+  return trip.ended_at ? duration(Date.parse(trip.ended_at) - Date.parse(trip.started_at)) : '–';
+}
