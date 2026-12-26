@@ -243,6 +243,12 @@ final class TrackerTests: XCTestCase {
     XCTAssertEqual(tracker.session?.intervalSeconds, 5)
   }
 
+  func testTheEngineerAgreesToTheLocationNoticeOnce() throws {
+    XCTAssertEqual(tracker.status()["noticeAccepted"] as? Bool, false)
+    try tracker.acceptNotice()
+    XCTAssertEqual(tracker.status()["noticeAccepted"] as? Bool, true)
+  }
+
   func testTheWayOfTravellingBelongsToTheTripAndIsOfferedAgain() async throws {
     XCTAssertNil(tracker.status()["travelMode"] as? String)
     try await tracker.startTracking("DRIVING")

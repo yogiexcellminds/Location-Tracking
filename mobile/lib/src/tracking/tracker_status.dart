@@ -32,6 +32,7 @@ class TrackerStatus {
     this.othersPending = 0,
     this.signInRequired = false,
     this.storageFailed = false,
+    this.noticeAccepted = false,
   });
 
   factory TrackerStatus.fromMap(Map<Object?, Object?> map) {
@@ -70,6 +71,7 @@ class TrackerStatus {
       lastSyncAt: time('lastSyncAt'),
       signInRequired: map['signInRequired']! as bool,
       storageFailed: map['storageFailed']! as bool,
+      noticeAccepted: map['noticeAccepted']! as bool,
       health: PhoneHealth.fromMap(map['health']! as Map<Object?, Object?>),
       phone: PhoneInfo(
         manufacturer: map['manufacturer']! as String,
@@ -119,6 +121,9 @@ class TrackerStatus {
   final DateTime? lastSyncAt;
   final bool signInRequired;
   final bool storageFailed;
+
+  /// This engineer has agreed to the location notice on this phone.
+  final bool noticeAccepted;
   final PhoneHealth health;
   final PhoneInfo phone;
 

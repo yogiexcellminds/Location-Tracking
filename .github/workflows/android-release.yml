@@ -69,6 +69,16 @@ jobs:
             if [ -z "${!name}" ]; then echo "::error::Secret $name is missing"; missing=1; fi
           done
           exit "${missing:-0}"
+      - name: Check that the privacy policy is online
+        env:
+          API_BASE_URL: ${{ secrets.API_BASE_URL }}
+          TRACK: ${{ inputs.track || 'internal' }}
+        working-directory: .
+        run: |
+          if ! curl -fsSL -o /dev/null --max-time 30 "$API_BASE_URL/privacy"; then
+            if [ "$TRACK" = internal ]; then echo "::warning::The privacy policy is not online"
+            else echo "::error::The privacy policy is not online"; exit 1; fi
+          fi
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:

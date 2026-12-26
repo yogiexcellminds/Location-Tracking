@@ -12,9 +12,18 @@ class TrackerException implements Exception {
   final String message;
 }
 
-/// Native settings screens and permission prompts. Names match PhoneSettings.kt
-/// and LocationSource.swift.
-enum SettingsTarget { location, backgroundLocation, notifications, gps, battery, manufacturer, app }
+/// Screens outside the app, and permission prompts. Names match PhoneSettings.kt
+/// and TrackerChannel.swift.
+enum SettingsTarget {
+  location,
+  backgroundLocation,
+  notifications,
+  gps,
+  battery,
+  manufacturer,
+  app,
+  privacyPolicy,
+}
 
 /// A finished picture as it was drawn: four bytes per pixel, red first.
 typedef Pixels = ({Uint8List rgba, int width, int height});
@@ -24,6 +33,9 @@ abstract interface class TrackerPlatform {
   Stream<TrackerStatus> get status;
   Future<void> signIn(String username, String password);
   Future<void> signOut();
+
+  /// Records that this engineer agreed to the location notice.
+  Future<void> acceptNotice();
   Future<void> startTracking(TravelMode mode);
   Future<void> stopTracking();
 
@@ -76,6 +88,9 @@ class ChannelTrackerPlatform implements TrackerPlatform {
 
   @override
   Future<void> signOut() => _call('signOut');
+
+  @override
+  Future<void> acceptNotice() => _call('acceptNotice');
 
   @override
   Future<void> startTracking(TravelMode mode) => _call('startTracking', {'travelMode': mode.code});

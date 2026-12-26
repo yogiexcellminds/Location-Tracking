@@ -113,5 +113,20 @@ Set up once:
 Google signs what testers install with its own key. A phone with an APK from elsewhere has to
 upload its waiting records and remove that app first.
 
-The background location permission and the battery optimisation exemption both need a declaration
-and Google's approval.
+## Google Play's rules
+
+Google Play treats this as an employee monitoring app with background location. These parts exist
+for its rules, so keep them when changing the code:
+
+- `location_notice.dart`: shown on both kinds of phone before any location permission is asked and
+  before the first trip
+- `isMonitoringTool` in the Android manifest
+- the notification during tracking
+- the links to the privacy policy, `backend/app/privacy.html`, which the API serves at `/privacy`
+  below its base address. It stays hidden (404) until no value in square brackets is left in it.
+
+The app does not ask Android directly for the battery optimisation exemption, because Google Play
+allows that only for listed uses. The engineer changes the setting instead.
+
+Background location and the foreground service need declarations, each with a video, in the Play
+Console.

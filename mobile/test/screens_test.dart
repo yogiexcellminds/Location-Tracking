@@ -125,6 +125,77 @@ void main() {
     expect(tracker.calls, ['start WALKING']);
   });
 
+  for (final iphone in [false, true]) {
+    testWidgets('the notice comes before the first trip, iPhone: $iphone', (tester) async {
+      final tracker = FakeTracker(status(iphone: iphone, noticeAccepted: false));
+      await open(tester, tracker);
+      tester.view.physicalSize = const Size(320, 700);
+      await tester.pump();
+      await tester.tap(find.text('Start tracking'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Track Sales collects location data'), findsOneWidget);
+      expect(find.textContaining('closed or not in use'), findsOneWidget);
+      expect(find.textContaining('notification is shown'), iphone ? findsNothing : findsOneWidget);
+      await tester.tap(find.text('Not now'));
+      await tester.pumpAndSettle();
+      expect(tracker.calls, isEmpty);
+
+      await tester.tap(find.text('Start tracking'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('I agree'));
+      await tester.pumpAndSettle();
+      expect(tracker.calls, ['accept'], reason: 'the way of travelling is still confirmed');
+      await tester.tap(find.widgetWithText(FilledButton, 'Start tracking').last);
+      await tester.pumpAndSettle();
+      expect(tracker.calls, ['accept', 'start WALKING']);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('the notice comes before any question for the location permission', (tester) async {
+    final tracker = FakeTracker(
+      status(health: const PhoneHealth(preciseLocation: false), noticeAccepted: false),
+    );
+    await open(tester, tracker);
+    await tester.tap(find.text('Allow precise location'));
+    await tester.pumpAndSettle();
+    expect(tracker.calls, isEmpty);
+    await tester.tap(find.text('I agree'));
+    await tester.pumpAndSettle();
+    expect(tracker.calls, ['accept', 'open location']);
+  });
+
+  testWidgets('an iPhone asks for the location from other settings too', (tester) async {
+    final tracker = FakeTracker(
+      status(iphone: true, health: const PhoneHealth(gpsOn: false), noticeAccepted: false),
+    );
+    await open(tester, tracker);
+    await tester.tap(find.text('Turn on Location Services'));
+    await tester.pumpAndSettle();
+    expect(find.text('I agree'), findsOneWidget);
+    expect(tracker.calls, isEmpty);
+  });
+
+  testWidgets('the privacy policy opens before and after signing in', (tester) async {
+    final outside = FakeTracker(status(signedIn: false));
+    await open(tester, outside);
+    await tester.tap(find.text('Privacy policy'));
+    await tester.pump();
+    expect(outside.calls, ['open privacyPolicy']);
+    await tester.pumpWidget(const SizedBox());
+
+    final inside = FakeTracker(status());
+    await open(tester, inside);
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Location and privacy'));
+    await tester.pumpAndSettle();
+    expect(find.text('I agree'), findsNothing);
+    await tester.tap(find.text('Privacy policy'));
+    await tester.pump();
+    expect(inside.calls, ['open privacyPolicy']);
+  });
+
   testWidgets('the first trip needs a way of travelling, and later ones offer the last', (
     tester,
   ) async {

@@ -242,6 +242,13 @@ final class Tracker {
     onChange()
   }
 
+  /// The engineer agreed to the location notice. Someone else on this phone has not.
+  func acceptNotice() throws {
+    guard let owner = signedInUser else { throw TrackerFailure(message: "Sign in first.") }
+    try store.set("notice_accepted_\(owner)", "yes")
+    onChange()
+  }
+
   /// Also after iOS had closed the app during a trip.
   func resumeIfActive() {
     guard session != nil, !location.running else { return }
@@ -673,6 +680,7 @@ final class Tracker {
       "lastSyncAt": store.value("last_sync_at", Int.self),
       "signInRequired": signInRequired,
       "storageFailed": storageFailed,
+      "noticeAccepted": store.text("notice_accepted_\(owner)") != nil,
       "health": health.map,
       "manufacturer": Phone.manufacturer,
       "model": Phone.model,

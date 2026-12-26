@@ -291,3 +291,15 @@ def test_admin_sets_the_interval_phones_receive(db, client, phone):
 
 def test_health(client):
     assert client.get("http://test/health").json() == {"status": "ok"}
+
+
+def test_the_privacy_policy_is_public_once_it_is_complete(client, monkeypatch, tmp_path):
+    policy = tmp_path / "privacy.html"
+    monkeypatch.setattr("app.main._PRIVACY_POLICY", policy)
+    policy.write_text("<p>Written by [COMPANY NAME]</p>")
+    assert client.get("/privacy").status_code == 404
+    policy.write_text("<p>Written by Example Ltd</p>")
+    reply = client.get("/privacy")
+    assert reply.status_code == 200
+    assert reply.headers["content-type"].startswith("text/html")
+    assert "Example Ltd" in reply.text
