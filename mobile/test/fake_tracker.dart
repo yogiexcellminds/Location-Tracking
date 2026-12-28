@@ -71,7 +71,7 @@ Widget testApp(FakeTracker tracker) => ProviderScope(
 );
 
 TrackerStatus status({
-  bool recordsTrips = true,
+  bool iphone = false,
   bool signedIn = true,
   DateTime? sessionStartedAt,
   DateTime? lastPointAt,
@@ -84,7 +84,7 @@ TrackerStatus status({
   String manufacturer = 'Google',
   PhoneHealth health = const PhoneHealth(),
 }) => TrackerStatus(
-  recordsTrips: recordsTrips,
+  iphone: iphone,
   signedIn: signedIn,
   displayName: 'Asha Patil',
   employeeCode: 'SE-104',

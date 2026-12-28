@@ -12,8 +12,50 @@ class SetupItem {
   final bool blocking;
 }
 
-/// What the engineer still has to fix, in the order Android lets them do it.
-List<SetupItem> setupItems(PhoneHealth health) => [
+/// What the engineer still has to fix, in the order the phone lets them do it.
+List<SetupItem> setupItems(PhoneHealth health, {bool iphone = false}) =>
+    iphone ? _iphoneItems(health) : _androidItems(health);
+
+List<SetupItem> _iphoneItems(PhoneHealth health) => [
+  if (!health.gpsOn)
+    const SetupItem(
+      'Turn on Location Services',
+      'In Settings, open Privacy & Security, then Location Services.',
+      SettingsTarget.gps,
+      blocking: true,
+    )
+  else if (!health.anyLocation)
+    const SetupItem(
+      'Allow location',
+      'Used to record the route you travel while tracking is on.',
+      SettingsTarget.location,
+      blocking: true,
+    )
+  else ...[
+    if (!health.preciseLocation)
+      const SetupItem(
+        'Turn on Precise Location',
+        'In Settings, open Location and turn on Precise Location.',
+        SettingsTarget.location,
+        blocking: true,
+      ),
+    if (!health.backgroundLocation)
+      const SetupItem(
+        'Always allow location',
+        'Choose "Always" so tracking continues when the screen is off.',
+        SettingsTarget.backgroundLocation,
+        blocking: true,
+      ),
+  ],
+  if (health.backgroundRestricted)
+    const SetupItem(
+      'Turn on Background App Refresh',
+      'Lets iOS continue your trip if it closes the app. Low Power Mode also turns it off.',
+      SettingsTarget.app,
+    ),
+];
+
+List<SetupItem> _androidItems(PhoneHealth health) => [
   if (!health.gpsOn)
     const SetupItem(
       'Turn on GPS',

@@ -80,7 +80,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final status = widget.status;
-    final items = setupItems(status.health);
+    final items = setupItems(status.health, iphone: status.iphone);
     return Scaffold(
       appBar: AppBar(
         title: Text(status.displayName ?? 'Field Tracker'),
@@ -92,9 +92,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 ? null
                 : () => _confirm(
                     'Sign out',
-                    status.recordsTrips
-                        ? 'Tracking stops. Records still on this phone are uploaded when it is online.'
-                        : 'You have to sign in again to see your trips.',
+                    'Tracking stops. Records still on this phone are uploaded when it is online.',
                     (tracker) => tracker.signOut(),
                   ),
           ),
@@ -113,29 +111,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               const _Warning(
                 'This phone\'s storage is full, so your route is not being saved. Free some space.',
               ),
-            if (!status.recordsTrips)
-              const Card(
-                child: ListTile(
-                  leading: Icon(Icons.info_outline),
-                  title: Text('This iPhone app shows your trips'),
-                  subtitle: Text('To record a trip, use Field Tracker on an Android phone.'),
-                ),
-              )
-            else
-              _TrackingCard(
-                status: status,
-                onStart: _busy || !status.health.canTrack
-                    ? null
-                    : () => _run((tracker) => tracker.startTracking()),
-                onStop: _busy
-                    ? null
-                    : () => _confirm(
-                        'Stop tracking',
-                        'Your route will no longer be recorded.',
-                        (tracker) => tracker.stopTracking(),
-                      ),
-                onChooseInterval: _busy ? null : _chooseInterval,
-              ),
+            _TrackingCard(
+              status: status,
+              onStart: _busy || !status.health.canTrack
+                  ? null
+                  : () => _run((tracker) => tracker.startTracking()),
+              onStop: _busy
+                  ? null
+                  : () => _confirm(
+                      'Stop tracking',
+                      'Your route will no longer be recorded.',
+                      (tracker) => tracker.stopTracking(),
+                    ),
+              onChooseInterval: _busy ? null : _chooseInterval,
+            ),
             Card(
               child: ListTile(
                 leading: const Icon(Icons.route),
@@ -153,8 +142,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 phone: status.phone,
                 onOpen: (target) => _run((tracker) => tracker.openSettings(target)),
               ),
-            if (status.recordsTrips)
-              _SyncCard(status: status, onSync: _busy ? null : () => _run((t) => t.sync())),
+            _SyncCard(status: status, onSync: _busy ? null : () => _run((t) => t.sync())),
             _PhoneCard(status: status),
           ],
         ),
@@ -286,6 +274,14 @@ class _TrackingCard extends StatelessWidget {
             Text(title, style: theme.textTheme.headlineSmall, textAlign: TextAlign.center),
             const SizedBox(height: 4),
             Text(text, textAlign: TextAlign.center),
+            if (status.iphone && status.sessionActive) ...[
+              const SizedBox(height: 4),
+              const Text(
+                'You can lock the phone or use other apps. Do not swipe this app away: '
+                'that stops recording.',
+                textAlign: TextAlign.center,
+              ),
+            ],
             const SizedBox(height: 16),
             if (status.sessionActive) ...[
               Fact('Started', timeText(status.sessionStartedAt)),
@@ -405,7 +401,7 @@ class _PhoneCard extends StatelessWidget {
           children: [
             if (status.employeeCode case final code?) Fact('Employee code', code),
             Fact('Phone', '${phone.manufacturer} ${phone.model}'),
-            Fact(status.recordsTrips ? 'Android version' : 'iOS version', phone.androidVersion),
+            Fact(status.iphone ? 'iOS version' : 'Android version', phone.androidVersion),
             Fact('App version', phone.appVersion),
             if (phone.batteryPercent case final battery?) Fact('Battery', '$battery%'),
           ],

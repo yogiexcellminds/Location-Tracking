@@ -3,7 +3,7 @@
 	archiveVersion = 1;
 	classes = {
 	};
-	objectVersion = 54;
+	objectVersion = 60;
 	objects = {
 
 /* Begin PBXBuildFile section */
@@ -12,11 +12,19 @@
 		3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */ = {isa = PBXBuildFile; fileRef = 3B3967151E833CAA004F5970 /* AppFrameworkInfo.plist */; };
 		74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74858FAE1ED2DC5600515810 /* AppDelegate.swift */; };
 		7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */; };
-		F1E1D7682EC3CC0700C636F2 /* TripViewer.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1E1D7672EC3CC0400C636F2 /* TripViewer.swift */; };
 		78A318202AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage in Frameworks */ = {isa = PBXBuildFile; productRef = 78A3181F2AECB46A00862997 /* FlutterGeneratedPluginSwiftPackage */; };
 		97C146FC1CF9000F007C117D /* Main.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FA1CF9000F007C117D /* Main.storyboard */; };
 		97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FD1CF9000F007C117D /* Assets.xcassets */; };
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
+		F1E1D9002EC3CC0700C636F2 /* Account.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1E1D8002EC3CC0400C636F2 /* Account.swift */; };
+		F1E1D9012EC3CC0700C636F2 /* ApiClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1E1D8012EC3CC0400C636F2 /* ApiClient.swift */; };
+		F1E1D9022EC3CC0700C636F2 /* Health.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1E1D8022EC3CC0400C636F2 /* Health.swift */; };
+		F1E1D9032EC3CC0700C636F2 /* LocationSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1E1D8032EC3CC0400C636F2 /* LocationSource.swift */; };
+		F1E1D9042EC3CC0700C636F2 /* Phone.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1E1D8042EC3CC0400C636F2 /* Phone.swift */; };
+		F1E1D9052EC3CC0700C636F2 /* Store.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1E1D8052EC3CC0400C636F2 /* Store.swift */; };
+		F1E1D9062EC3CC0700C636F2 /* SyncEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1E1D8062EC3CC0400C636F2 /* SyncEngine.swift */; };
+		F1E1D9072EC3CC0700C636F2 /* Tracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1E1D8072EC3CC0400C636F2 /* Tracker.swift */; };
+		F1E1D9082EC3CC0700C636F2 /* TrackerChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1E1D8082EC3CC0400C636F2 /* TrackerChannel.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -51,7 +59,6 @@
 		74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Runner-Bridging-Header.h"; sourceTree = "<group>"; };
 		74858FAE1ED2DC5600515810 /* AppDelegate.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
-		F1E1D7672EC3CC0400C636F2 /* TripViewer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TripViewer.swift; sourceTree = "<group>"; };
 		78E0A7A72DC9AD7400C4905E /* FlutterGeneratedPluginSwiftPackage */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = FlutterGeneratedPluginSwiftPackage; path = Flutter/ephemeral/Packages/FlutterGeneratedPluginSwiftPackage; sourceTree = "<group>"; };
 		7AFA3C8E1D35360C0083082E /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = Release.xcconfig; path = Flutter/Release.xcconfig; sourceTree = "<group>"; };
 		9740EEB21CF90195004384FC /* Debug.xcconfig */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = text.xcconfig; name = Debug.xcconfig; path = Flutter/Debug.xcconfig; sourceTree = "<group>"; };
@@ -61,6 +68,15 @@
 		97C146FD1CF9000F007C117D /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		97C147001CF9000F007C117D /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		97C147021CF9000F007C117D /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		F1E1D8002EC3CC0400C636F2 /* Account.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Account.swift; sourceTree = "<group>"; };
+		F1E1D8012EC3CC0400C636F2 /* ApiClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApiClient.swift; sourceTree = "<group>"; };
+		F1E1D8022EC3CC0400C636F2 /* Health.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Health.swift; sourceTree = "<group>"; };
+		F1E1D8032EC3CC0400C636F2 /* LocationSource.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocationSource.swift; sourceTree = "<group>"; };
+		F1E1D8042EC3CC0400C636F2 /* Phone.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Phone.swift; sourceTree = "<group>"; };
+		F1E1D8052EC3CC0400C636F2 /* Store.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Store.swift; sourceTree = "<group>"; };
+		F1E1D8062EC3CC0400C636F2 /* SyncEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncEngine.swift; sourceTree = "<group>"; };
+		F1E1D8072EC3CC0400C636F2 /* Tracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tracker.swift; sourceTree = "<group>"; };
+		F1E1D8082EC3CC0400C636F2 /* TrackerChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackerChannel.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -125,10 +141,26 @@
 				1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */,
 				74858FAE1ED2DC5600515810 /* AppDelegate.swift */,
 				7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */,
-				F1E1D7672EC3CC0400C636F2 /* TripViewer.swift */,
+				F1E1DA002EC3CC0400C636F2 /* Tracking */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 			);
 			path = Runner;
+			sourceTree = "<group>";
+		};
+		F1E1DA002EC3CC0400C636F2 /* Tracking */ = {
+			isa = PBXGroup;
+			children = (
+				F1E1D8002EC3CC0400C636F2 /* Account.swift */,
+				F1E1D8012EC3CC0400C636F2 /* ApiClient.swift */,
+				F1E1D8022EC3CC0400C636F2 /* Health.swift */,
+				F1E1D8032EC3CC0400C636F2 /* LocationSource.swift */,
+				F1E1D8042EC3CC0400C636F2 /* Phone.swift */,
+				F1E1D8052EC3CC0400C636F2 /* Store.swift */,
+				F1E1D8062EC3CC0400C636F2 /* SyncEngine.swift */,
+				F1E1D8072EC3CC0400C636F2 /* Tracker.swift */,
+				F1E1D8082EC3CC0400C636F2 /* TrackerChannel.swift */,
+			);
+			path = Tracking;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -304,7 +336,15 @@
 				74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */,
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 				7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */,
-				F1E1D7682EC3CC0700C636F2 /* TripViewer.swift in Sources */,
+				F1E1D9002EC3CC0700C636F2 /* Account.swift in Sources */,
+				F1E1D9012EC3CC0700C636F2 /* ApiClient.swift in Sources */,
+				F1E1D9022EC3CC0700C636F2 /* Health.swift in Sources */,
+				F1E1D9032EC3CC0700C636F2 /* LocationSource.swift in Sources */,
+				F1E1D9042EC3CC0700C636F2 /* Phone.swift in Sources */,
+				F1E1D9052EC3CC0700C636F2 /* Store.swift in Sources */,
+				F1E1D9062EC3CC0700C636F2 /* SyncEngine.swift in Sources */,
+				F1E1D9072EC3CC0700C636F2 /* Tracker.swift in Sources */,
+				F1E1D9082EC3CC0700C636F2 /* TrackerChannel.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -28,6 +28,19 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>com.excellminds.fieldtracker.upload</string>
+	</array>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>Between Start and Stop, your route is recorded and shared with your organisation, also while the phone is locked or you use another app. "Always" lets recording continue if iOS closes the app.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Between Start and Stop, your route is recorded and shared with your organisation.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+		<string>fetch</string>
+	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Used to reach a test server on your own network.</string>
 	<key>LSRequiresIPhoneOS</key>

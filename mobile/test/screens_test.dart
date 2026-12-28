@@ -100,13 +100,26 @@ void main() {
     expect(find.textContaining('Your sign-in has expired'), findsOneWidget);
   });
 
-  testWidgets('an app that only shows trips offers no tracking', (tester) async {
-    await open(tester, FakeTracker(status(recordsTrips: false)));
-    expect(find.text('Start tracking'), findsNothing);
-    expect(find.text('Upload now'), findsNothing);
+  testWidgets('an iPhone records trips and names its own settings', (tester) async {
+    final blocked = FakeTracker(
+      status(
+        iphone: true,
+        health: const PhoneHealth(backgroundLocation: false, backgroundRestricted: true),
+      ),
+    );
+    await open(tester, blocked);
     expect(find.text('iOS version'), findsOneWidget);
-    await tester.tap(find.text('My trips'));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('No trips yet'), findsOneWidget);
+    expect(find.text('Turn on Background App Refresh'), findsOneWidget);
+    await tester.tap(find.text('Start tracking'));
+    await tester.tap(find.text('Always allow location'));
+    await tester.pump();
+    expect(blocked.calls, ['open backgroundLocation']);
+  });
+
+  testWidgets('an iPhone engineer is told not to swipe the app away', (tester) async {
+    final now = DateTime.now();
+    await open(tester, FakeTracker(status(iphone: true, sessionStartedAt: now, lastPointAt: now)));
+    expect(find.textContaining('Do not swipe this app away'), findsOneWidget);
+    expect(find.text('Upload now'), findsOneWidget);
   });
 }
