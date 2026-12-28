@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from app.services.gps import assess, interval_counts
+from app.services.gps import assess, interval_counts, simplify
 from app.services.policy import TrackingPolicy
 
 T0 = datetime(2026, 12, 23, 4, 0, tzinfo=UTC)
@@ -102,3 +102,52 @@ def test_success_rate_counts_intervals_not_points():
 def test_policy_refuses_a_gap_shorter_than_the_interval():
     with pytest.raises(ValueError):
         TrackingPolicy(interval_seconds=300, gap_threshold_seconds=400)
+
+
+def line(*metres):
+    return [(P(0, north, east).latitude, P(0, north, east).longitude) for north, east in metres]
+
+
+def test_a_simplified_line_keeps_ends_and_turns():
+    north = [(i * 50, (i % 2) * 4) for i in range(20)]  # straight, with GPS noise
+    then_east = [(950, i * 50) for i in range(1, 20)]
+    route = line(*north, *then_east)
+    kept = simplify(route, 10)
+    assert kept[0] == route[0]
+    assert kept[-1] == route[-1]
+    assert len(kept) == 3
+    assert simplify(route, 1)[5:] != kept[5:], "a small tolerance keeps the noise"
+
+
+def test_a_simplified_round_trip_does_not_collapse():
+    out = [(i * 50, 0) for i in range(20)]
+    route = line(*out, *reversed(out))
+    assert simplify(route, 10) == [route[0], route[19], route[-1]]
+
+
+def test_simplifying_leaves_nothing_farther_away_than_promised():
+    random.seed(3)
+    north, east, places = 0.0, 0.0, []
+    for _ in range(3000):
+        north, east = north + random.uniform(-20, 40), east + random.uniform(-30, 30)
+        places.append((north, east))
+    route = line(*places)
+    kept = [places[route.index(p)] for p in simplify(route, 10)]
+    assert len(kept) < len(places) / 1.5
+
+    def off(p, a, b):
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy)
+        t = min(1, max(0, t))
+        return ((p[0] - a[0] - t * dx) ** 2 + (p[1] - a[1] - t * dy) ** 2) ** 0.5
+
+    stretch = 0
+    for p in places:
+        if stretch + 1 < len(kept) - 1 and p == kept[stretch + 1]:
+            stretch += 1
+        assert off(p, kept[stretch], kept[stretch + 1]) < 10.2  # the two map scales differ a little
+
+
+@pytest.mark.parametrize("metres", [[], [(0, 0)], [(0, 0), (1, 1)], [(5, 5)] * 4])
+def test_very_short_lines_can_be_simplified(metres):
+    assert len(simplify(line(*metres), 10)) == min(len(metres), 2)

@@ -35,6 +35,7 @@ class Tracker internal constructor(
     val outbox = Outbox(context, box)
     val device = DeviceInfo(context)
     private val api = ApiClient(baseUrl, state)
+    private val routes = RouteCache(context, box)
     private val engine = SyncEngine(outbox, state, api, device) { log("WARNING", "SYNC_FAILED", it) }
 
     /** Called on any thread whenever something the UI shows may have changed. */
@@ -67,6 +68,7 @@ class Tracker internal constructor(
             runCatching { api.signOut(account.refreshToken) }
             throw TrackerException("This account is not set up as an engineer.")
         }
+        routes.clear()
         state.account = account
         signInRequired = false
         try {
@@ -85,6 +87,7 @@ class Tracker internal constructor(
         recordEvent("USER_LOGGED_OUT")
         // Kept until the queue is empty, so that a sign-out without signal loses nothing.
         state.account = account.copy(signedOut = true)
+        routes.clear()
         changed()
         if (sync() != SyncResult.DONE) SyncJob.schedule(context)
     }
@@ -177,8 +180,13 @@ class Tracker internal constructor(
 
     fun trip(id: String): JSONObject = readTrips("/mobile/trips/${UUID.fromString(id)}")
 
-    fun tripRoute(id: String): JSONObject =
-        readTrips("/mobile/trips/${UUID.fromString(id)}/route")
+    /** A route with a [version] is kept on the phone until its version changes. */
+    fun tripRoute(id: String, version: String? = null): JSONObject {
+        val trip = UUID.fromString(id).toString()
+        version?.let { routes.get(trip, it) }?.let { return it }
+        return readTrips("/mobile/trips/$trip/route")
+            .also { if (version != null) routes.put(trip, version, it) }
+    }
 
     private fun readTrips(path: String): JSONObject = try {
         api.call("GET", path)

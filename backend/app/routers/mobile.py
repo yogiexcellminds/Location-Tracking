@@ -40,12 +40,14 @@ from app.schemas import (
     SessionStart,
 )
 from app.security import current_engineer
-from app.services import alerts, policy, reports, summaries
+from app.services import alerts, gps, policy, reports, summaries
 
 router = APIRouter(tags=["mobile"])
 
 CurrentEngineer = Annotated[Engineer, Depends(current_engineer)]
 Db = Annotated[Session, DB]
+# At street level this is about the width of the drawn line.
+ROUTE_TOLERANCE_M = 10
 BatchId = Annotated[uuid.UUID, Header(alias="Idempotency-Key")]
 
 
@@ -182,26 +184,35 @@ def get_own_trip(trip_id: uuid.UUID, engineer: CurrentEngineer, db: Db) -> dict[
     trip = db.execute(reports.trip(_own(engineer), trip_id)).mappings().first()
     if trip is None:
         raise ApiError(404, "TRIP_NOT_FOUND", "Trip was not found.")
-    return {**trip, **db.execute(reports.trip_point_counts(trip_id)).mappings().one()}
+    south, west, north, east = db.execute(reports.trip_area(trip_id)).one()
+    return {
+        **trip,
+        **db.execute(reports.trip_point_counts(trip_id)).mappings().one(),
+        # Lets the phone show the right part of the map before it has the route.
+        "area": None if south is None else [[south, west], [north, east]],
+        "map": _map(),
+    }
+
+
+def _map() -> dict[str, str]:
+    settings = get_settings()
+    return {"tile_url": settings.map_tile_url, "attribution": settings.map_attribution}
 
 
 @router.get("/mobile/trips/{trip_id}/route")
 def get_own_route(trip_id: uuid.UUID, engineer: CurrentEngineer, db: Db) -> dict[str, Any]:
-    """The accepted points as [latitude, longitude], a new line wherever the route is unknown."""
+    """The route as lines of [latitude, longitude], a new line wherever it is unknown.
+
+    Points that do not change what is drawn are left out: a day has thousands.
+    """
     if _own_session(db, engineer, trip_id) is None:
         raise ApiError(404, "TRIP_NOT_FOUND", "Trip was not found.")
     lines: list[list[tuple[float, float]]] = []
-    for point in db.execute(reports.trip_points(_own(engineer), trip_id)).mappings():
-        if point["status"] != "ACCEPTED":
-            continue
-        if point["gap_before"] or not lines:
+    for latitude, longitude, gap_before in db.execute(reports.trip_line(trip_id)):
+        if gap_before or not lines:
             lines.append([])
-        lines[-1].append((round(point["latitude"], 6), round(point["longitude"], 6)))
-    settings = get_settings()
-    return {
-        "lines": lines,
-        "map": {"tile_url": settings.map_tile_url, "attribution": settings.map_attribution},
-    }
+        lines[-1].append((round(latitude, 6), round(longitude, 6)))
+    return {"lines": [gps.simplify(line, ROUTE_TOLERANCE_M) for line in lines], "map": _map()}
 
 
 def _ingest(

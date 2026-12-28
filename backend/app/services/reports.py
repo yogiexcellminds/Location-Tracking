@@ -407,6 +407,25 @@ def trip_point_counts(trip_id: uuid.UUID) -> Select:
     ).where(GpsPoint.session_id == trip_id)
 
 
+def trip_area(trip_id: uuid.UUID) -> Select:
+    """The corners of the area the trip's route covers; all null without a usable point."""
+    return select(
+        func.min(GpsPoint.latitude),
+        func.min(GpsPoint.longitude),
+        func.max(GpsPoint.latitude),
+        func.max(GpsPoint.longitude),
+    ).where(GpsPoint.session_id == trip_id, GpsPoint.validation_status == "ACCEPTED")
+
+
+def trip_line(trip_id: uuid.UUID) -> Select:
+    """Only what drawing the route needs."""
+    return (
+        select(GpsPoint.latitude, GpsPoint.longitude, GpsPoint.gap_before)
+        .where(GpsPoint.session_id == trip_id, GpsPoint.validation_status == "ACCEPTED")
+        .order_by(GpsPoint.event_time, GpsPoint.client_record_id)
+    )
+
+
 def _points(who: Select) -> Select:
     """Every point, including the ones that do not count, with the reason."""
     return (

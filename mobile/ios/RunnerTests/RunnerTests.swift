@@ -29,7 +29,9 @@ final class TrackerTests: XCTestCase {
     configuration.protocolClasses = [FakeServer.self]
     let api = ApiClient(
       baseUrl: "https://server.test", accounts: accounts, configuration: configuration)
-    tracker = Tracker(store: store, api: api, location: location)
+    tracker = Tracker(
+      store: store, api: api, location: location,
+      routes: RouteCache(folder: folder.appendingPathComponent("routes")))
   }
 
   private func send(_ at: Date, accuracy: Double = 8) {
@@ -224,6 +226,21 @@ final class TrackerTests: XCTestCase {
   func testASignInFromTheFirstBuildStillWorks() throws {
     let old = #"{"username":"a","displayName":"A","employeeCode":"1","refreshToken":"r"}"#
     XCTAssertFalse(try JSONDecoder().decode(Account.self, from: Data(old.utf8)).isSignedOut)
+  }
+
+  func testAFinishedRouteIsKeptUntilItChangesOrTheEngineerSignsOut() async throws {
+    func requests() -> Int { FakeServer.requests.filter { $0.path.hasSuffix("/route") }.count }
+    _ = try await tracker.tripRoute("t", version: nil)
+    let first = try await tracker.tripRoute("t", version: "v1")
+    XCTAssertEqual(requests(), 2, "a trip in progress is not kept")
+    let again = try await tracker.tripRoute("t", version: "v1")
+    XCTAssertEqual(again, first)
+    XCTAssertEqual(requests(), 2)
+    _ = try await tracker.tripRoute("t", version: "v2")
+    XCTAssertEqual(requests(), 3)
+    try await tracker.signOut()
+    XCTAssertFalse(
+      FileManager.default.fileExists(atPath: folder.appendingPathComponent("routes").path))
   }
 
   func testUploadDelaysGrowToHalfAnHour() {

@@ -22,6 +22,9 @@ class TripMapScreen extends ConsumerStatefulWidget {
 
 class _TripMapScreenState extends ConsumerState<TripMapScreen> {
   TripRoute? _route;
+
+  /// How often the route was replaced; each time the whole route is shown again.
+  int _refreshes = 0;
   String? _error;
   bool _loading = false;
   bool _noBackground = false;
@@ -39,8 +42,14 @@ class _TripMapScreenState extends ConsumerState<TripMapScreen> {
       _noBackground = false;
     });
     try {
-      final route = await ref.read(trackerPlatformProvider).tripRoute(widget.trip.id);
-      if (mounted) setState(() => _route = route);
+      final route = await ref
+          .read(trackerPlatformProvider)
+          .tripRoute(widget.trip.id, version: widget.trip.routeVersion);
+      if (!mounted) return;
+      setState(() {
+        if (_route != null) _refreshes++;
+        _route = route;
+      });
     } on TrackerException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } finally {
@@ -59,6 +68,8 @@ class _TripMapScreenState extends ConsumerState<TripMapScreen> {
   @override
   Widget build(BuildContext context) {
     final route = _route;
+    final area = _area(route);
+    final source = route?.map ?? widget.trip.map;
     final inProgress = widget.trip.endedAt == null;
     return Scaffold(
       appBar: AppBar(
@@ -75,8 +86,7 @@ class _TripMapScreenState extends ConsumerState<TripMapScreen> {
       body: SafeArea(
         child: switch (_error) {
           final error? => Center(child: Problem(error, onRetry: _load)),
-          _ when route == null => const Center(child: CircularProgressIndicator()),
-          _ when route.lines.isEmpty => const Center(
+          _ when route != null && route.lines.isEmpty => const Center(
             child: Padding(
               padding: EdgeInsets.all(24),
               child: Text(
@@ -85,14 +95,16 @@ class _TripMapScreenState extends ConsumerState<TripMapScreen> {
               ),
             ),
           ),
+          _ when area == null || source == null => const Center(child: CircularProgressIndicator()),
           _ => Column(
             children: [
+              if (_loading) const LinearProgressIndicator(),
               if (inProgress) const _Note('Shows what has been uploaded so far.'),
               if (_noBackground)
                 const _Note(
                   'The map background could not be loaded. The route itself is complete.',
                 ),
-              Expanded(child: _map(route)),
+              Expanded(child: _map(area, source, route?.lines ?? const [])),
             ],
           ),
         },
@@ -100,14 +112,17 @@ class _TripMapScreenState extends ConsumerState<TripMapScreen> {
     );
   }
 
-  Widget _map(TripRoute route) {
-    final lines = route.lines;
+  /// Known from the trip's details before the route itself has arrived.
+  LatLngBounds? _area(TripRoute? route) => route == null || route.lines.isEmpty
+      ? widget.trip.area
+      : LatLngBounds.fromPoints([for (final line in route.lines) ...line]);
+
+  Widget _map(LatLngBounds area, MapSource source, List<List<LatLng>> lines) {
     return FlutterMap(
-      // A refresh with more points shows the whole route again.
-      key: ObjectKey(route),
+      key: ValueKey(_refreshes),
       options: MapOptions(
-        initialCameraFit: CameraFit.coordinates(
-          coordinates: [for (final line in lines) ...line],
+        initialCameraFit: CameraFit.bounds(
+          bounds: area,
           padding: const EdgeInsets.all(48),
           maxZoom: 17,
         ),
@@ -118,7 +133,7 @@ class _TripMapScreenState extends ConsumerState<TripMapScreen> {
       ),
       children: [
         TileLayer(
-          urlTemplate: route.tileUrl,
+          urlTemplate: source.tileUrl,
           userAgentPackageName: 'com.excellminds.fieldtracker',
           errorTileCallback: _tileFailed,
         ),
@@ -141,12 +156,13 @@ class _TripMapScreenState extends ConsumerState<TripMapScreen> {
               ),
           ],
         ),
-        MarkerLayer(
-          markers: [
-            _flag(lines.first.first, 'Start'),
-            _flag(lines.last.last, widget.trip.endedAt == null ? 'Latest' : 'End'),
-          ],
-        ),
+        if (lines.isNotEmpty)
+          MarkerLayer(
+            markers: [
+              _flag(lines.first.first, 'Start'),
+              _flag(lines.last.last, widget.trip.endedAt == null ? 'Latest' : 'End'),
+            ],
+          ),
         // Map providers require their name to be visible on the map.
         Align(
           alignment: Alignment.bottomRight,
@@ -154,7 +170,7 @@ class _TripMapScreenState extends ConsumerState<TripMapScreen> {
             color: Colors.white70,
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
             child: Text(
-              route.attribution,
+              source.attribution,
               style: const TextStyle(color: Colors.black, fontSize: 11),
             ),
           ),

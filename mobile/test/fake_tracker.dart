@@ -8,6 +8,8 @@ import 'package:flutter/widgets.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+const mapSource = MapSource(tileUrl: 'https://tiles.test/{z}/{x}/{y}.png', attribution: '© Test');
+
 class FakeTracker implements TrackerPlatform {
   FakeTracker(this.current);
 
@@ -52,11 +54,17 @@ class FakeTracker implements TrackerPlatform {
   }
 
   List<List<LatLng>> lines = [];
+  String? routeVersion;
+
+  /// Holds the route back until it is completed.
+  Completer<void>? routeArrives;
 
   @override
-  Future<TripRoute> tripRoute(String id) async {
+  Future<TripRoute> tripRoute(String id, {String? version}) async {
     await _record('route $id');
-    return TripRoute(lines, tileUrl: 'https://tiles.test/{z}/{x}/{y}.png', attribution: '© Test');
+    routeVersion = version;
+    await routeArrives?.future;
+    return TripRoute(lines, mapSource);
   }
 
   @override

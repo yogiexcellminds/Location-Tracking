@@ -13,6 +13,7 @@ Rules, applied in time order within one tracking session:
    accepted point also being outside. A single stray reading that returns adds nothing.
 """
 
+import math
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -110,6 +111,39 @@ def assess(points: Sequence[Point], policy: TrackingPolicy) -> list[Assessment]:
             results.append(Assessment("ACCEPTED", segment_distance_m=moved))
         previous = point
     return results
+
+
+def simplify(line: Sequence[tuple[float, float]], tolerance_m: float) -> list[tuple[float, float]]:
+    """The points of a [latitude, longitude] line that give it its shape (Douglas-Peucker).
+
+    Every point left out lies within `tolerance_m` of the line that remains. For drawing only:
+    distances are calculated from all points.
+    """
+    if len(line) < 3:
+        return list(line)
+    # A flat map is exact enough for deciding about metres within one trip.
+    metres = math.pi / 180 * 6_371_000
+    east = metres * math.cos(math.radians(line[0][0]))
+    flat = [(lon * east, lat * metres) for lat, lon in line]
+    keep = {0, len(line) - 1}
+    stretches = [(0, len(line) - 1)]
+    while stretches:
+        first, last = stretches.pop()
+        (x, y), (end_x, end_y) = flat[first], flat[last]
+        dx, dy = end_x - x, end_y - y
+        length = dx * dx + dy * dy
+        farthest, index = tolerance_m, None
+        for i in range(first + 1, last):
+            px, py = flat[i][0] - x, flat[i][1] - y
+            # Where along the stretch the point lies, from 0 to 1.
+            along = min(1.0, max(0.0, (px * dx + py * dy) / length)) if length else 0.0
+            off = math.hypot(px - along * dx, py - along * dy)
+            if off > farthest:
+                farthest, index = off, i
+        if index is not None:
+            keep.add(index)
+            stretches += [(first, index), (index, last)]
+    return [line[i] for i in sorted(keep)]
 
 
 def interval_counts(

@@ -1,3 +1,4 @@
+import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 /// One Start and Stop of tracking, as the server knows it.
@@ -12,6 +13,8 @@ class Trip {
     required this.phone,
     this.pointsUsed,
     this.pointsNotUsed,
+    this.area,
+    this.map,
   });
 
   factory Trip.fromJson(Map<String, Object?> json) => Trip(
@@ -27,6 +30,17 @@ class Trip {
     phone: json['device']! as String,
     pointsUsed: json['points_used'] as int?,
     pointsNotUsed: json['points_not_used'] as int?,
+    area: switch (json['area']) {
+      [final List<Object?> southWest, final List<Object?> northEast] => LatLngBounds(
+        _latLng(southWest),
+        _latLng(northEast),
+      ),
+      _ => null,
+    },
+    map: switch (json['map']) {
+      final Map<String, Object?> map => MapSource.fromJson(map),
+      _ => null,
+    },
   );
 
   final String id;
@@ -42,6 +56,30 @@ class Trip {
   /// Only in the details of one trip.
   final int? pointsUsed;
   final int? pointsNotUsed;
+
+  /// Where the route is. Null without locations, or if the server does not say.
+  final LatLngBounds? area;
+  final MapSource? map;
+
+  /// Changes whenever the route might have changed. Null while the route cannot be kept on the
+  /// phone: during the trip, or before the details are known.
+  String? get routeVersion => endedAt == null || pointsUsed == null
+      ? null
+      : '${endedAt!.toUtc().toIso8601String()} $pointsUsed $pointsNotUsed';
+}
+
+LatLng _latLng(List<Object?> point) =>
+    LatLng((point[0]! as num).toDouble(), (point[1]! as num).toDouble());
+
+/// The organisation's map provider.
+class MapSource {
+  const MapSource({required this.tileUrl, required this.attribution});
+
+  factory MapSource.fromJson(Map<String, Object?> json) =>
+      MapSource(tileUrl: json['tile_url']! as String, attribution: json['attribution']! as String);
+
+  final String tileUrl;
+  final String attribution;
 }
 
 class TripPage {
@@ -57,28 +95,14 @@ class TripPage {
 }
 
 class TripRoute {
-  const TripRoute(this.lines, {required this.tileUrl, required this.attribution});
+  const TripRoute(this.lines, this.map);
 
-  factory TripRoute.fromJson(Map<String, Object?> json) {
-    final map = json['map']! as Map<String, Object?>;
-    return TripRoute(
-      [
-        for (final line in json['lines']! as List<Object?>)
-          [
-            for (final point in line! as List<Object?>)
-              if (point case [final num latitude, final num longitude])
-                LatLng(latitude.toDouble(), longitude.toDouble()),
-          ],
-      ],
-      tileUrl: map['tile_url']! as String,
-      attribution: map['attribution']! as String,
-    );
-  }
+  factory TripRoute.fromJson(Map<String, Object?> json) => TripRoute([
+    for (final line in json['lines']! as List<Object?>)
+      [for (final point in line! as List<Object?>) _latLng(point! as List<Object?>)],
+  ], MapSource.fromJson(json['map']! as Map<String, Object?>));
 
   /// Stretches without an interruption, in time order. Between them the route is not known.
   final List<List<LatLng>> lines;
-
-  /// The organisation's map provider.
-  final String tileUrl;
-  final String attribution;
+  final MapSource map;
 }

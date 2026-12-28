@@ -31,7 +31,10 @@ abstract interface class TrackerPlatform {
   /// The engineer's own trips, newest first. Needs a connection.
   Future<TripPage> trips({int offset = 0});
   Future<Trip> trip(String id);
-  Future<TripRoute> tripRoute(String id);
+
+  /// With a [version], the phone keeps the route and shows it again without the server, for as
+  /// long as the version stays the same.
+  Future<TripRoute> tripRoute(String id, {String? version});
 
   /// Checks phone settings again and resumes tracking if the phone had stopped it.
   Future<void> refresh();
@@ -77,8 +80,8 @@ class ChannelTrackerPlatform implements TrackerPlatform {
   Future<Trip> trip(String id) async => Trip.fromJson(await _read('trip', {'id': id}));
 
   @override
-  Future<TripRoute> tripRoute(String id) async =>
-      TripRoute.fromJson(await _read('tripRoute', {'id': id}));
+  Future<TripRoute> tripRoute(String id, {String? version}) async =>
+      TripRoute.fromJson(await _read('tripRoute', {'id': id, 'version': version}));
 
   @override
   Future<void> refresh() => _call('refresh');
