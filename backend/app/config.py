@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     # Map background of the web portal. Agree a provider and its terms before production.
     map_tile_url: str = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
     map_attribution: str = "© OpenStreetMap contributors"
+    # Places routes on roads and paths. Without it, trips show the recorded points only.
+    valhalla_url: str = ""
+    valhalla_timeout_seconds: float = Field(default=15, gt=0, le=120)
     max_batch_records: int = 500
     max_body_bytes: int = 1_000_000
 

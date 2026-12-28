@@ -58,6 +58,9 @@ display name, not stored, so correcting a person's name also corrects their trip
 their own trips in the app, under My trips; administrators see everyone's in the portal, and
 managers those of their regions. The app shows a trip on a map as well, with the same map provider as the portal. Route playback shows an engineer's whole day or one of its trips. A trip stays "in progress" until the phone has uploaded its end.
 
+Routes can be placed on roads and paths with a Valhalla server of your own. This is off by default;
+see [docs/route-matching.md](docs/route-matching.md).
+
 ## Values that need a decision
 
 These have working defaults, which are starting points for field tests and not approved values. An

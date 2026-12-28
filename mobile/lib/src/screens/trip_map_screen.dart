@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:latlong2/latlong.dart';
@@ -9,6 +11,7 @@ import 'fact.dart';
 
 // The portal's colours. They are drawn on the map, which stays light in a dark theme.
 const _routeColor = Color(0xFF1B64BE);
+const _recordedColor = Color(0xFFC25A00);
 const _gapColor = Color(0xFF5A6775);
 
 class TripMapScreen extends ConsumerStatefulWidget {
@@ -21,6 +24,8 @@ class TripMapScreen extends ConsumerStatefulWidget {
 }
 
 class _TripMapScreenState extends ConsumerState<TripMapScreen> {
+  static const _updateEvery = Duration(seconds: 15);
+
   TripRoute? _route;
 
   /// How often the route was replaced; each time the whole route is shown again.
@@ -28,11 +33,54 @@ class _TripMapScreenState extends ConsumerState<TripMapScreen> {
   String? _error;
   bool _loading = false;
   bool _noBackground = false;
+  bool _updating = false;
+  final _camera = MapController();
+  late final Timer _clock;
+
+  bool get _inProgress => widget.trip.endedAt == null;
 
   @override
   void initState() {
     super.initState();
     _load();
+    _clock = Timer.periodic(_updateEvery, (_) => _update());
+  }
+
+  @override
+  void dispose() {
+    _clock.cancel();
+    _camera.dispose();
+    super.dispose();
+  }
+
+  /// Whether the server may soon have a better route.
+  bool get _changing {
+    final matching = _route?.matching;
+    if (_inProgress) return matching?.isFinal != true;
+    return matching != null && !matching.isFinal && matching.status != 'FAILED';
+  }
+
+  /// Fetches the route again, without moving the map or replacing it by an error.
+  Future<void> _update() async {
+    final state = WidgetsBinding.instance.lifecycleState;
+    // The trip keeps the app running behind other apps. Nobody sees the map then.
+    if (state != null && state != AppLifecycleState.resumed) return;
+    if (_updating || _loading || _error != null || !_changing) return;
+    _updating = true;
+    try {
+      final tracker = ref.read(trackerPlatformProvider);
+      // Normally the phone uploads every few minutes, to save battery.
+      if (_inProgress) await tracker.sync();
+      final route = await tracker.tripRoute(widget.trip.id);
+      if (!mounted || _loading) return;
+      final before = _route?.lines.lastOrNull?.last;
+      setState(() => _route = route);
+      _follow(before, route.lines.lastOrNull?.last);
+    } on TrackerException {
+      // The next one may work. Until then the last route stays.
+    } finally {
+      _updating = false;
+    }
   }
 
   Future<void> _load() async {
@@ -57,6 +105,15 @@ class _TripMapScreenState extends ConsumerState<TripMapScreen> {
     }
   }
 
+  /// Keeps the latest position on the screen, unless the engineer had moved the map away from it.
+  void _follow(LatLng? before, LatLng? latest) {
+    if (!_inProgress || before == null || latest == null) return;
+    final visible = _camera.camera.visibleBounds;
+    if (visible.contains(before) && !visible.contains(latest)) {
+      _camera.move(latest, _camera.camera.zoom);
+    }
+  }
+
   void _tileFailed(TileImage tile, Object error, StackTrace? stack) {
     if (_noBackground) return;
     // Tiles can fail while the map is being built.
@@ -70,12 +127,11 @@ class _TripMapScreenState extends ConsumerState<TripMapScreen> {
     final route = _route;
     final area = _area(route);
     final source = route?.map ?? widget.trip.map;
-    final inProgress = widget.trip.endedAt == null;
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.trip.name),
         actions: [
-          if (inProgress)
+          if (_inProgress)
             IconButton(
               tooltip: 'Refresh',
               icon: const Icon(Icons.refresh),
@@ -99,12 +155,12 @@ class _TripMapScreenState extends ConsumerState<TripMapScreen> {
           _ => Column(
             children: [
               if (_loading) const LinearProgressIndicator(),
-              if (inProgress) const _Note('Shows what has been uploaded so far.'),
+              if (_note(route) case final note?) _Note(note),
               if (_noBackground)
                 const _Note(
                   'The map background could not be loaded. The route itself is complete.',
                 ),
-              Expanded(child: _map(area, source, route?.lines ?? const [])),
+              Expanded(child: _map(area, source, route)),
             ],
           ),
         },
@@ -117,9 +173,34 @@ class _TripMapScreenState extends ConsumerState<TripMapScreen> {
       ? widget.trip.area
       : LatLngBounds.fromPoints([for (final line in route.lines) ...line]);
 
-  Widget _map(LatLngBounds area, MapSource source, List<List<LatLng>> lines) {
+  /// Says which part of the route is not on roads, and why. The engineer must not take recorded
+  /// points for a matched route.
+  String? _note(TripRoute? route) {
+    final matching = route?.matching;
+    if (_inProgress) {
+      // Always the same during a trip, so that the map does not move up and down.
+      return matching == null
+          ? 'Shows what has been uploaded so far.'
+          : 'Shows what has been uploaded so far. Blue follows roads and paths. '
+                'Orange connects recorded locations.';
+    }
+    if (route == null || matching == null || route.lines.isEmpty) return null;
+    final roads = [for (var i = 0; i < route.lines.length; i++) route.isOnRoads(i)];
+    if (!roads.contains(false)) return null;
+    const legend = 'Blue follows roads and paths. Orange connects recorded locations.';
+    if (roads.contains(true)) return legend;
+    return switch (matching.status) {
+      'PENDING' => 'Shows recorded locations. Roads and paths are still being looked for.',
+      'FAILED' => 'Shows recorded locations. Roads and paths could not be looked for yet.',
+      _ => 'Shows recorded locations. No road or path fits them.',
+    };
+  }
+
+  Widget _map(LatLngBounds area, MapSource source, TripRoute? route) {
+    final lines = route?.lines ?? const [];
     return FlutterMap(
       key: ValueKey(_refreshes),
+      mapController: _camera,
       options: MapOptions(
         initialCameraFit: CameraFit.bounds(
           bounds: area,
@@ -140,16 +221,17 @@ class _TripMapScreenState extends ConsumerState<TripMapScreen> {
         PolylineLayer(
           polylines: [
             for (var i = 1; i < lines.length; i++)
-              Polyline(
-                points: [lines[i - 1].last, lines[i].first],
-                color: _gapColor,
-                strokeWidth: 2,
-                pattern: StrokePattern.dashed(segments: const [6, 8]),
-              ),
-            for (final line in lines)
+              if (lines[i - 1].last != lines[i].first)
+                Polyline(
+                  points: [lines[i - 1].last, lines[i].first],
+                  color: _gapColor,
+                  strokeWidth: 2,
+                  pattern: StrokePattern.dashed(segments: const [6, 8]),
+                ),
+            for (final (i, line) in lines.indexed)
               Polyline(
                 points: line,
-                color: _routeColor,
+                color: route!.matching == null || route.isOnRoads(i) ? _routeColor : _recordedColor,
                 strokeWidth: 5,
                 borderColor: Colors.white,
                 borderStrokeWidth: 1.5,

@@ -12,10 +12,10 @@ from sqlalchemy.orm import Session
 from app.config import get_settings
 from app.db import DB
 from app.errors import ApiError
-from app.models import AuditLog, Engineer, Region, TrackingAlert, User
+from app.models import AuditLog, Engineer, Region, TrackingAlert, TrackingSession, User
 from app.security import is_admin, require_portal_user
 from app.services import alerts as alert_rules
-from app.services import exports, policy, reports, scope
+from app.services import exports, policy, reports, routes, scope
 from app.services.days import today
 
 router = APIRouter(tags=["portal"])
@@ -174,6 +174,42 @@ def get_trip(trip_id: uuid.UUID, user: PortalUser, db: Db) -> dict[str, Any]:
     if trip is None:
         raise ApiError(404, "TRIP_NOT_FOUND", "Trip was not found.")
     return {**trip, "points": _rows(db, reports.trip_points(who, trip_id))}
+
+
+def _visible_trip(db: Session, user: User, trip_id: uuid.UUID) -> TrackingSession:
+    trip = db.scalar(
+        select(TrackingSession).where(
+            TrackingSession.session_id == trip_id,
+            TrackingSession.engineer_id.in_(scope.engineers(user)),
+        )
+    )
+    if trip is None:
+        raise ApiError(404, "TRIP_NOT_FOUND", "Trip was not found.")
+    return trip
+
+
+@router.get("/trips/{trip_id}/route")
+def get_trip_route(trip_id: uuid.UUID, user: PortalUser, db: Db) -> dict[str, Any]:
+    """The route on roads and paths. GET /trips/{trip_id} has the recorded points."""
+    _visible_trip(db, user, trip_id)
+    route = routes.drawn(db, trip_id)
+    if route["matching"]:
+        route["matching"] |= routes.diagnosis(db, trip_id)
+    return route
+
+
+@router.post("/trips/{trip_id}/match", status_code=202)
+def match_trip_again(trip_id: uuid.UUID, user: PortalUser, db: Db) -> dict[str, Any]:
+    """Match the whole trip again, after a failure or a map update."""
+    trip = _visible_trip(db, user, trip_id)
+    if not get_settings().valhalla_url:
+        raise ApiError(409, "MATCHING_OFF", "Road matching is not set up on this server.")
+    if trip.travel_mode is None:
+        raise ApiError(
+            409, "TRAVEL_MODE_UNKNOWN", "The app did not record how the engineer travelled."
+        )
+    routes.request(db, trip, trip.started_at, again=True)
+    return {"matching": routes.state(db, trip_id)}
 
 
 @router.get("/reports/{report}")

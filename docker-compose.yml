@@ -24,6 +24,9 @@ services:
       # Without a value these are taken from .env, or left at the API's default.
       MAP_TILE_URL:
       MAP_ATTRIBUTION:
+      # Empty: routes are not matched to roads. See docs/route-matching.md.
+      VALHALLA_URL:
+      VALHALLA_TIMEOUT_SECONDS:
     depends_on:
       db: { condition: service_healthy }
 
@@ -49,5 +52,39 @@ services:
     depends_on:
       migrate: { condition: service_completed_successfully }
 
+  # These two run only with COMPOSE_PROFILES=matching.
+  route-matcher:
+    build: ./backend
+    command: python -m app.jobs.match_routes
+    environment: *env
+    profiles: [matching]
+    restart: unless-stopped
+    depends_on:
+      # Not on valhalla: trips simply wait until it answers.
+      migrate: { condition: service_completed_successfully }
+
+  # The first start downloads the map and builds the roads from it, which takes minutes. No ports:
+  # only the other services here may ask it, because questions contain engineers' locations.
+  valhalla:
+    image: ghcr.io/valhalla/valhalla-scripted:3.9.3
+    profiles: [matching]
+    environment:
+      tile_urls: ${VALHALLA_MAP_URL:-https://download.geofabrik.de/asia/india/western-zone-latest.osm.pbf}
+      server_threads: ${VALHALLA_THREADS:-2}
+      build_elevation: "False"
+      # Not needed to match routes, and more to download.
+      build_time_zones: "False"
+      use_default_speeds_config: "False"
+    volumes: [valhalla:/custom_files]
+    mem_limit: ${VALHALLA_MEMORY:-4g}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "-m", "5", "http://localhost:8002/status"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60m
+
 volumes:
   db:
+  valhalla:

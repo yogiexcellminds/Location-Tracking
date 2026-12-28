@@ -40,14 +40,12 @@ from app.schemas import (
     SessionStart,
 )
 from app.security import current_engineer
-from app.services import alerts, gps, policy, reports, summaries
+from app.services import alerts, policy, reports, routes, summaries
 
 router = APIRouter(tags=["mobile"])
 
 CurrentEngineer = Annotated[Engineer, Depends(current_engineer)]
 Db = Annotated[Session, DB]
-# At street level this is about the width of the drawn line.
-ROUTE_TOLERANCE_M = 10
 BatchId = Annotated[uuid.UUID, Header(alias="Idempotency-Key")]
 
 
@@ -159,6 +157,7 @@ def end_session(
         session.status = "ENDED"
         db.flush()
         summaries.recalculate(db, session, policy.load(db))
+        routes.request(db, session)
     return SessionOut.model_validate(session)
 
 
@@ -191,6 +190,7 @@ def get_own_trip(trip_id: uuid.UUID, engineer: CurrentEngineer, db: Db) -> dict[
         # Lets the phone show the right part of the map before it has the route.
         "area": None if south is None else [[south, west], [north, east]],
         "map": _map(),
+        "matching": routes.state(db, trip_id),
     }
 
 
@@ -200,19 +200,18 @@ def _map() -> dict[str, str]:
 
 
 @router.get("/mobile/trips/{trip_id}/route")
-def get_own_route(trip_id: uuid.UUID, engineer: CurrentEngineer, db: Db) -> dict[str, Any]:
+def get_own_route(
+    trip_id: uuid.UUID, engineer: CurrentEngineer, db: Db, original: bool = False
+) -> dict[str, Any]:
     """The route as lines of [latitude, longitude], a new line wherever it is unknown.
 
+    `kinds` says for each line whether it follows roads and paths (MATCHED) or the recorded points
+    (GPS). Lines that touch belong together. `original` asks for the recorded points only.
     Points that do not change what is drawn are left out: a day has thousands.
     """
     if _own_session(db, engineer, trip_id) is None:
         raise ApiError(404, "TRIP_NOT_FOUND", "Trip was not found.")
-    lines: list[list[tuple[float, float]]] = []
-    for latitude, longitude, gap_before in db.execute(reports.trip_line(trip_id)):
-        if gap_before or not lines:
-            lines.append([])
-        lines[-1].append((round(latitude, 6), round(longitude, 6)))
-    return {"lines": [gps.simplify(line, ROUTE_TOLERANCE_M) for line in lines], "map": _map()}
+    return {**routes.drawn(db, trip_id, original=original), "map": _map()}
 
 
 def _ingest(
@@ -301,11 +300,15 @@ def upload_locations(
             .on_conflict_do_nothing(index_elements=["client_record_id"])
             .returning(GpsPoint.location_id)
         )
+        if inserted:
+            new.append(record.event_time)
         return _accepted(record.client_record_id, inserted)
 
+    new: list[datetime] = []
     result = _ingest(db, batch_id, device, "LOCATIONS", body.records, PointIn, store)
-    if any(r.status == "ACCEPTED" and not r.duplicate for r in result.results):
+    if new:
         summaries.recalculate(db, session, policy.load(db))
+        routes.request(db, session, min(new))
     return result
 
 

@@ -10,6 +10,7 @@ alembic upgrade head                # the database role must be allowed to creat
 python -m app.cli create-user --help
 uvicorn app.main:app --reload --host 0.0.0.0
 python -m app.jobs.infer_interruptions   # second terminal: alerts for phones that go silent
+python -m app.jobs.match_routes          # third: routes on roads, if VALHALLA_URL is set
 ```
 
 Tests wipe the database they use, which must have a name ending in `_test`:
@@ -26,6 +27,8 @@ TEST_DATABASE_URL=postgresql+psycopg://tracking:tracking@localhost:5432/tracking
 | `app/services/gps.py` | Point quality and distance rules, without database access |
 | `app/services/summaries.py` | Recalculation of sessions and daily summaries |
 | `app/services/alerts.py` | Which events raise alerts; silent phones |
+| `app/services/matching.py` | Placing routes on roads and paths, without database access |
+| `app/services/routes.py` | The queue for matching, stored routes, and what maps draw |
 | `app/services/scope.py` | Which engineers a manager may see |
 | `app/services/reports.py` | Queries behind the portal's tables and exports |
 | `app/services/exports.py` | Excel, CSV and PDF files |

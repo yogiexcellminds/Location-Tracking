@@ -124,7 +124,30 @@ export interface TripRow extends Person {
   ended_at: string | null;
   status: 'ACTIVE' | 'ENDED';
   interval_seconds: number;
+  /** Null for trips from older app versions, which did not ask. */
+  travel_mode: TravelMode | null;
   distance_m: number;
+}
+
+export type TravelMode = 'WALKING' | 'RUNNING' | 'DRIVING';
+
+/** A trip's route on roads and paths, where they were found. */
+export interface RoadRoute {
+  lines: [number, number][][];
+  /** For each line: on roads and paths, or between recorded points. */
+  kinds: ('MATCHED' | 'GPS')[];
+  /** Null if the server does not match this trip. */
+  matching: Matching | null;
+}
+
+export interface Matching {
+  status: 'PENDING' | 'MATCHED' | 'PARTLY_MATCHED' | 'NOT_MATCHED' | 'FAILED';
+  /** The finished trip was matched as a whole. */
+  final: boolean;
+  distance_m: number;
+  matched_distance_m: number;
+  matched_at: string | null;
+  error: string | null;
 }
 
 export interface Trip extends TripRow {

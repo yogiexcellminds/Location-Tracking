@@ -16,7 +16,13 @@ data class Account(
     val signedOut: Boolean = false,
 )
 
-data class ActiveSession(val id: String, val startedAt: Long, val intervalSeconds: Int)
+data class ActiveSession(
+    val id: String,
+    val startedAt: Long,
+    val intervalSeconds: Int,
+    /** Null for a trip that an older version of the app started. */
+    val travelMode: String? = null,
+)
 
 /**
  * Small facts that must survive a restart. Writes use commit(), not apply(), because the process
@@ -59,13 +65,17 @@ class LocalState(context: Context, private val box: SecretBox) {
     var session: ActiveSession?
         get() = prefs.getString("session", null)?.let {
             val json = JSONObject(it)
-            ActiveSession(json.getString("id"), json.getLong("started_at"), json.getInt("interval"))
+            ActiveSession(
+                json.getString("id"), json.getLong("started_at"), json.getInt("interval"),
+                json.optString("travel_mode").ifEmpty { null },
+            )
         }
         set(value) = put(
             "session",
             value?.let {
                 JSONObject().put("id", it.id).put("started_at", it.startedAt)
-                    .put("interval", it.intervalSeconds).toString()
+                    .put("interval", it.intervalSeconds)
+                    .put("travel_mode", it.travelMode).toString()
             },
         )
 
@@ -96,6 +106,11 @@ class LocalState(context: Context, private val box: SecretBox) {
     fun chooseInterval(username: String, seconds: Int?) {
         prefs.edit().putInt("chosen_interval_$username", seconds ?: 0).commit()
     }
+
+    /** How the engineer travelled on their last trip, offered again for the next one. */
+    fun travelMode(username: String): String? = prefs.getString("travel_mode_$username", null)
+
+    fun rememberTravelMode(username: String, mode: String) = put("travel_mode_$username", mode)
 
     var bootCount: Int
         get() = prefs.getInt("boot_count", -1)

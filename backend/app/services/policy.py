@@ -13,6 +13,8 @@ KEY = "tracking_policy"
 # Also in the database's check on tracking_sessions, and in the portal's tracking settings.
 Interval = Literal[5, 10, 30, 60, 120, 300]
 INTERVALS: tuple[int, ...] = get_args(Interval)
+# Also in the database's check on tracking_sessions, and in the app's start screen.
+TravelMode = Literal["WALKING", "RUNNING", "DRIVING"]
 
 
 class TrackingPolicy(BaseModel):

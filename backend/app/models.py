@@ -105,6 +105,7 @@ class TrackingSession(Base):
     started_at: Mapped[datetime]
     ended_at: Mapped[datetime | None]
     interval_seconds: Mapped[int]
+    travel_mode: Mapped[str | None]
     status: Mapped[str] = mapped_column(default="ACTIVE")
 
 
@@ -131,6 +132,43 @@ class GpsPoint(Base):
     segment_distance_m: Mapped[float] = mapped_column(default=0)
     gap_before: Mapped[bool] = mapped_column(default=False)
     # `geom` is a generated column in the database and is deliberately not mapped.
+
+
+class RouteMatch(Base):
+    """The state of one trip's route on roads and paths, and its place in the queue."""
+
+    __tablename__ = "route_matches"
+    session_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("tracking_sessions.session_id"), primary_key=True
+    )
+    status: Mapped[str] = mapped_column(default="PENDING")
+    is_final: Mapped[bool] = mapped_column(default=False)
+    matched_distance_m: Mapped[float] = mapped_column(default=0)
+    route_distance_m: Mapped[float] = mapped_column(default=0)
+    settled_until: Mapped[datetime | None]
+    error: Mapped[str | None]
+    engine_version: Mapped[str | None]
+    map_data_at: Mapped[datetime | None]
+    matched_at: Mapped[datetime | None]
+    next_attempt_at: Mapped[datetime | None] = mapped_column(server_default=NOW)
+    rematch_from: Mapped[datetime | None]
+    revision: Mapped[int] = mapped_column(default=1)
+    attempts: Mapped[int] = mapped_column(default=0)
+    locked_until: Mapped[datetime | None]
+    created_at: Mapped[datetime] = mapped_column(server_default=NOW)
+    updated_at: Mapped[datetime] = mapped_column(server_default=NOW)
+
+
+class RoutePiece(Base):
+    """Has a `geom` column as well, which services/routes.py reads and writes with PostGIS."""
+
+    __tablename__ = "route_pieces"
+    piece_id: Mapped[int] = mapped_column(primary_key=True)
+    session_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("route_matches.session_id"))
+    kind: Mapped[str]
+    starts_at: Mapped[datetime]
+    ends_at: Mapped[datetime]
+    distance_m: Mapped[float]
 
 
 class DeviceEvent(Base):

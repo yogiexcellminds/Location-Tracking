@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../tracking/tracker_platform.dart';
 import '../tracking/tracker_status.dart';
+import '../tracking/trip.dart';
 import 'fact.dart';
 import 'setup_items.dart';
 import 'trips_screen.dart';
@@ -20,6 +21,9 @@ class HomeScreen extends ConsumerStatefulWidget {
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   bool _busy = false;
+
+  /// Picked on this screen; before that, the one of the last trip counts.
+  TravelMode? _picked;
   late final Timer _clock;
 
   @override
@@ -80,6 +84,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final status = widget.status;
+    final mode = status.sessionActive ? status.travelMode : _picked ?? status.travelMode;
     final items = setupItems(status.health, iphone: status.iphone);
     return Scaffold(
       appBar: AppBar(
@@ -113,9 +118,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ),
             _TrackingCard(
               status: status,
-              onStart: _busy || !status.health.canTrack
+              mode: mode,
+              onPickMode: _busy ? null : (mode) => setState(() => _picked = mode),
+              onStart: _busy || !status.health.canTrack || mode == null
                   ? null
-                  : () => _run((tracker) => tracker.startTracking()),
+                  : () => _run((tracker) => tracker.startTracking(mode)),
               onStop: _busy
                   ? null
                   : () => _confirm(
@@ -218,12 +225,16 @@ class _Warning extends StatelessWidget {
 class _TrackingCard extends StatelessWidget {
   const _TrackingCard({
     required this.status,
+    required this.mode,
+    required this.onPickMode,
     required this.onStart,
     required this.onStop,
     required this.onChooseInterval,
   });
 
   final TrackerStatus status;
+  final TravelMode? mode;
+  final void Function(TravelMode)? onPickMode;
   final VoidCallback? onStart;
   final VoidCallback? onStop;
   final VoidCallback? onChooseInterval;
@@ -284,6 +295,7 @@ class _TrackingCard extends StatelessWidget {
             ],
             const SizedBox(height: 16),
             if (status.sessionActive) ...[
+              if (mode case final mode?) Fact('Travelling by', mode.label),
               Fact('Started', timeText(status.sessionStartedAt)),
               Fact('Last location', timeText(status.lastPointAt)),
             ],
@@ -295,6 +307,37 @@ class _TrackingCard extends StatelessWidget {
               child: TextButton(onPressed: onChooseInterval, child: const Text('Change how often')),
             ),
             const SizedBox(height: 8),
+            if (!status.sessionActive) ...[
+              if (mode == null) ...[
+                const Text('Choose how you will travel'),
+                const SizedBox(height: 8),
+              ],
+              SizedBox(
+                width: double.infinity,
+                child: SegmentedButton<TravelMode>(
+                  showSelectedIcon: false,
+                  emptySelectionAllowed: true,
+                  segments: [
+                    for (final mode in TravelMode.values)
+                      ButtonSegment(
+                        value: mode,
+                        icon: Icon(switch (mode) {
+                          TravelMode.walking => Icons.directions_walk,
+                          TravelMode.running => Icons.directions_run,
+                          TravelMode.driving => Icons.directions_car,
+                        }),
+                        label: Text(mode.label),
+                      ),
+                  ],
+                  selected: {?mode},
+                  onSelectionChanged: onPickMode == null
+                      ? null
+                      // Tapping the selected one again would leave none.
+                      : (picked) => onPickMode!(picked.firstOrNull ?? mode!),
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
             SizedBox(
               width: double.infinity,
               child: status.sessionActive

@@ -29,7 +29,7 @@ final class TrackerChannel: NSObject {
       case "signIn":
         try await tracker.signIn(username: text("username"), password: text("password"))
       case "signOut": try await tracker.signOut()
-      case "startTracking": try await tracker.startTracking()
+      case "startTracking": try await tracker.startTracking(text("travelMode"))
       case "stopTracking": try await tracker.stopTracking()
       case "chooseInterval": try tracker.chooseInterval(arguments["seconds"] as? Int)
       case "sync": await tracker.uploadNow()
