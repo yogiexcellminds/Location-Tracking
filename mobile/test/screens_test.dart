@@ -35,6 +35,20 @@ void main() {
     expect(find.text('Username or password is incorrect.'), findsOneWidget);
   });
 
+  testWidgets('the eye shows and hides the password', (tester) async {
+    await open(tester, FakeTracker(status(signedIn: false)));
+    bool hidden() => tester.widget<EditableText>(find.byType(EditableText).last).obscureText;
+    await tester.enterText(find.byType(TextFormField).last, 'secret');
+    expect(hidden(), isTrue);
+    await tester.tap(find.byTooltip('Show password'));
+    await tester.pump();
+    expect(hidden(), isFalse);
+    await tester.tap(find.byTooltip('Hide password'));
+    await tester.pump();
+    expect(hidden(), isTrue);
+    expect(find.text('secret'), findsOneWidget);
+  });
+
   testWidgets('tracking starts only when the phone is ready', (tester) async {
     final blocked = FakeTracker(status(health: const PhoneHealth(gpsOn: false)));
     await open(tester, blocked);

@@ -15,6 +15,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   final _username = TextEditingController();
   final _password = TextEditingController();
   bool _busy = false;
+  bool _passwordVisible = false;
   String? _error;
 
   @override
@@ -79,12 +80,24 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                       TextFormField(
                         controller: _password,
                         validator: required,
-                        obscureText: true,
+                        obscureText: !_passwordVisible,
+                        // Otherwise the keyboard may change or remember a visible password.
+                        autocorrect: false,
+                        enableSuggestions: false,
                         autofillHints: const [AutofillHints.password],
                         onFieldSubmitted: (_) => _submit(),
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           labelText: 'Password',
-                          border: OutlineInputBorder(),
+                          border: const OutlineInputBorder(),
+                          suffixIcon: IconButton(
+                            tooltip: _passwordVisible ? 'Hide password' : 'Show password',
+                            icon: Icon(
+                              _passwordVisible
+                                  ? Icons.visibility_off_outlined
+                                  : Icons.visibility_outlined,
+                            ),
+                            onPressed: () => setState(() => _passwordVisible = !_passwordVisible),
+                          ),
                         ),
                       ),
                       if (_error case final error?) ...[
