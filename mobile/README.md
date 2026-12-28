@@ -1,4 +1,4 @@
-# Field Tracker (Android)
+# Field Tracker (Android and iPhone)
 
 Needs Flutter 3.50 or newer, the Android SDK and Java 17 or newer. Android 8.0 is the oldest
 supported version.
@@ -19,8 +19,14 @@ Release builds refuse an address that is not `https`, and are signed only if
 
 ## iPhone
 
-The iPhone app only shows trips: sign-in, My trips, details and map. Recording exists on Android
-only. `ios/Runner/TripViewer.swift` answers the same calls as `TrackerChannel.kt`.
+The Swift code in `ios/Runner/Tracking/` follows the Kotlin code below and answers the same calls.
+What differs on iOS:
+
+- iOS sends about one location a second whatever the interval; `Tracker.isDue` picks the ones to keep.
+- iOS does not say why it closed the app, so "force closed" and "interrupted" are always inferred.
+- After closing the app, iOS opens it again when the phone has moved about 500 m. The points in
+  between are missing.
+- The server's `android_version` holds, for example, `iOS 27.2`.
 
 ```sh
 FLUTTER_XCODE_DEVELOPMENT_TEAM=YOUR_TEAM_ID \
@@ -33,7 +39,9 @@ Profile builds open from the home screen; debug builds do not. Release builds ne
 
 ```sh
 flutter test
-cd android && ./gradlew :app:testDebugUnitTest
+(cd android && ./gradlew :app:testDebugUnitTest)
+cd ios && xcodebuild test -workspace Runner.xcworkspace -scheme Runner \
+  -destination 'platform=iOS Simulator,name=iPhone 17' API_BASE_URL=http://127.0.0.1:1/api/v1
 ```
 
 ## Design

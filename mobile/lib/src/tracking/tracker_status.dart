@@ -1,6 +1,6 @@
 import 'dart:math';
 
-/// What the native tracker reports. See Tracker.status() in Tracker.kt for the source of each key.
+/// What the native tracker reports. See status() in Tracker.kt and Tracker.swift for each key.
 class TrackerStatus {
   const TrackerStatus({
     required this.signedIn,
@@ -12,7 +12,7 @@ class TrackerStatus {
     required this.pending,
     required this.health,
     required this.phone,
-    this.recordsTrips = true,
+    this.iphone = false,
     this.chosenIntervalSeconds,
     this.displayName,
     this.employeeCode,
@@ -32,7 +32,7 @@ class TrackerStatus {
     }
 
     return TrackerStatus(
-      recordsTrips: map['recordsTrips'] as bool? ?? true,
+      iphone: map['iphone'] as bool? ?? false,
       signedIn: map['signedIn']! as bool,
       displayName: map['displayName'] as String?,
       employeeCode: map['employeeCode'] as String?,
@@ -61,8 +61,8 @@ class TrackerStatus {
     );
   }
 
-  /// False on an iPhone, where the app only shows trips.
-  final bool recordsTrips;
+  /// Settings and their names differ between Android and iPhone.
+  final bool iphone;
   final bool signedIn;
   final String? displayName;
   final String? employeeCode;
@@ -158,6 +158,8 @@ class PhoneInfo {
 
   final String manufacturer;
   final String model;
+
+  /// Of iOS on an iPhone.
   final String androidVersion;
   final String appVersion;
   final int? batteryPercent;

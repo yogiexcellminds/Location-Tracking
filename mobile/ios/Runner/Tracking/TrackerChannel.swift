@@ -1,0 +1,94 @@
+import Flutter
+import UIKit
+
+/// Connects the Flutter UI (lib/src/tracking/tracker_platform.dart) to `Tracker`.
+@MainActor
+final class TrackerChannel: NSObject {
+  private var sink: FlutterEventSink?
+  private var statusQueued = false
+
+  init(messenger: FlutterBinaryMessenger) {
+    super.init()
+    FlutterMethodChannel(name: "fieldtracker/tracker", binaryMessenger: messenger)
+      .setMethodCallHandler { [weak self] call, result in
+        Task { @MainActor in await self?.handle(call, result) }
+      }
+    FlutterEventChannel(name: "fieldtracker/status", binaryMessenger: messenger)
+      .setStreamHandler(self)
+  }
+
+  private func handle(_ call: FlutterMethodCall, _ result: @escaping FlutterResult) async {
+    Tracker.open()
+    let arguments = call.arguments as? [String: Any] ?? [:]
+    func text(_ key: String) -> String { arguments[key] as? String ?? "" }
+    let id = UUID(uuidString: text("id"))?.uuidString.lowercased() ?? ""
+    do {
+      guard let tracker = Tracker.shared else { throw StoreError(message: "not open") }
+      var reply: String?
+      switch call.method {
+      case "signIn":
+        try await tracker.signIn(username: text("username"), password: text("password"))
+      case "signOut": try await tracker.signOut()
+      case "startTracking": try await tracker.startTracking()
+      case "stopTracking": try await tracker.stopTracking()
+      case "chooseInterval": try tracker.chooseInterval(arguments["seconds"] as? Int)
+      case "sync": await tracker.uploadNow()
+      case "refresh":
+        await tracker.checkHealth("app_opened")
+        tracker.resumeIfActive()
+      case "trips":
+        reply = try await tracker.read("/mobile/trips?offset=\(arguments["offset"] as? Int ?? 0)")
+      case "trip": reply = try await tracker.read("/mobile/trips/\(id)")
+      case "tripRoute": reply = try await tracker.read("/mobile/trips/\(id)/route")
+      case "logError": tracker.log("ERROR", text("code"), text("message"))
+      case "openSettings": openSettings(tracker, text("target"))
+      default: return result(FlutterMethodNotImplemented)
+      }
+      result(reply)
+    } catch let failure as TrackerFailure {
+      result(FlutterError(code: "tracker", message: failure.message, details: nil))
+    } catch {
+      Tracker.shared?.log("ERROR", "UNEXPECTED", String(describing: type(of: error)))
+      result(
+        FlutterError(code: "unexpected", message: "Something went wrong. Try again.", details: nil))
+    }
+  }
+
+  private func openSettings(_ tracker: Tracker, _ target: String) {
+    guard let location = tracker.location as? PhoneLocation else { return }
+    // iOS shows its "Always" question once and ignores later requests without a word.
+    let asked = tracker.store.text("asked_for_always") != nil
+    location.openSettings(target, askedForAlways: asked)
+    if target == "backgroundLocation" { try? tracker.store.set("asked_for_always", "yes") }
+  }
+
+  /// Several changes in quick succession become one update.
+  private func sendStatus() {
+    guard !statusQueued else { return }
+    statusQueued = true
+    Task { @MainActor in
+      statusQueued = false
+      if let status = Tracker.shared?.status() { sink?(status) }
+    }
+  }
+}
+
+extension TrackerChannel: @preconcurrency FlutterStreamHandler {
+  func onListen(withArguments _: Any?, eventSink: @escaping FlutterEventSink) -> FlutterError? {
+    Tracker.open()
+    sink = eventSink
+    Tracker.shared?.onChange = { [weak self] in self?.sendStatus() }
+    Task {
+      // Before the first status, so that the screen does not show settings as right and then wrong.
+      await Tracker.shared?.checkHealth("app_opened")
+      sendStatus()
+    }
+    return nil
+  }
+
+  func onCancel(withArguments _: Any?) -> FlutterError? {
+    sink = nil
+    Tracker.shared?.onChange = {}
+    return nil
+  }
+}

@@ -12,7 +12,8 @@ class TrackerException implements Exception {
   final String message;
 }
 
-/// Native settings screens and permission prompts. Names match PhoneSettings.kt.
+/// Native settings screens and permission prompts. Names match PhoneSettings.kt
+/// and LocationSource.swift.
 enum SettingsTarget { location, backgroundLocation, notifications, gps, battery, manufacturer, app }
 
 /// Everything the UI can ask of the native tracker, which keeps working without the UI.
@@ -32,7 +33,7 @@ abstract interface class TrackerPlatform {
   Future<Trip> trip(String id);
   Future<TripRoute> tripRoute(String id);
 
-  /// Checks phone settings again and resumes tracking if Android had stopped it.
+  /// Checks phone settings again and resumes tracking if the phone had stopped it.
   Future<void> refresh();
   Future<void> openSettings(SettingsTarget target);
   Future<void> logError(String code, String message);
