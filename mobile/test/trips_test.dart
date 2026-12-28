@@ -9,7 +9,14 @@ import 'package:material_ui/material_ui.dart';
 
 import 'fake_tracker.dart';
 
-Trip trip(String id, {bool ended = true, bool area = false}) => Trip.fromJson({
+Matching matching(String status, {bool isFinal = true}) => Matching(
+  status: status,
+  isFinal: isFinal,
+  distanceM: 12000,
+  matchedDistanceM: status == 'MATCHED' ? 12000 : 0,
+);
+
+Trip trip(String id, {bool ended = true, bool area = false, bool? matched}) => Trip.fromJson({
   'trip_id': id,
   'name': '2026-12-25_07-10_Rahul$id',
   'started_at': '2026-12-25T01:40:00Z',
@@ -19,6 +26,15 @@ Trip trip(String id, {bool ended = true, bool area = false}) => Trip.fromJson({
   'device': 'Samsung SM-A546E',
   'points_used': 88,
   'points_not_used': 2,
+  'travel_mode': 'DRIVING',
+  if (matched != null)
+    'matching': {
+      'status': matched ? 'MATCHED' : 'PENDING',
+      'final': matched,
+      'distance_m': 12000,
+      'matched_distance_m': matched ? 12000 : 0,
+      'matched_at': matched ? '2026-12-25T03:11:00Z' : null,
+    },
   if (area) ...{
     'area': [
       [18.5, 73.85],
@@ -145,8 +161,132 @@ void main() {
     expect(tester.state(map), same(before), reason: 'the map stays where the engineer moved it');
   });
 
+  List<Polyline> drawn(WidgetTester tester) =>
+      tester.widget<PolylineLayer>(find.byType(PolylineLayer)).polylines;
+
+  testWidgets('parts that are not on roads look different and are explained', (tester) async {
+    final tracker = FakeTracker(status())
+      ..history = [trip('A', matched: true)]
+      ..matching = matching('PARTLY_MATCHED')
+      ..onRoads = [true, false]
+      ..lines = const [
+        [LatLng(18.50, 73.85), LatLng(18.51, 73.85)],
+        [LatLng(18.51, 73.85), LatLng(18.52, 73.86)],
+      ];
+    await openMap(tester, tracker);
+    final lines = drawn(tester);
+    expect(lines, hasLength(2), reason: 'no gap where the lines touch');
+    expect(lines[0].color, isNot(lines[1].color));
+    expect(find.textContaining('Orange connects recorded locations'), findsOneWidget);
+  });
+
+  testWidgets('recorded points are never shown as a matched route', (tester) async {
+    for (final (state, words) in [
+      ('PENDING', 'still being looked for'),
+      ('FAILED', 'could not be looked for'),
+      ('NOT_MATCHED', 'No road or path fits'),
+    ]) {
+      final tracker = FakeTracker(status())
+        ..history = [trip('A')]
+        ..matching = matching(state)
+        ..onRoads = [false]
+        ..lines = const [
+          [LatLng(18.50, 73.85), LatLng(18.51, 73.85)],
+        ];
+      await openMap(tester, tracker);
+      expect(find.textContaining(words), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  bool latestIsVisible(WidgetTester tester) {
+    final map = tester.widget<FlutterMap>(find.byType(FlutterMap));
+    final latest = drawn(tester).last.points.last;
+    return map.mapController!.camera.visibleBounds.contains(latest);
+  }
+
+  testWidgets('a map the engineer has moved away is left there', (tester) async {
+    final tracker = FakeTracker(status())
+      ..history = [trip('A', ended: false)]
+      ..matching = matching('MATCHED', isFinal: false)
+      ..onRoads = [true]
+      ..lines = const [
+        [LatLng(18.50, 73.85), LatLng(18.51, 73.85)],
+      ];
+    await openMap(tester, tracker);
+    final map = tester.widget<FlutterMap>(find.byType(FlutterMap)).mapController!;
+    map.move(const LatLng(18.4, 73.7), 17);
+    tracker.lines = const [
+      [LatLng(18.50, 73.85), LatLng(18.53, 73.85)],
+    ];
+    await tester.pump(const Duration(seconds: 15));
+    await tester.pump();
+    expect(map.camera.center.latitude, closeTo(18.4, 0.001));
+    expect(find.textContaining('Orange connects'), findsOneWidget);
+  });
+
+  testWidgets('during a trip the map follows by itself and stays where it is', (tester) async {
+    final tracker = FakeTracker(status())
+      ..history = [trip('A', ended: false)]
+      ..matching = matching('PENDING', isFinal: false)
+      ..onRoads = [false]
+      ..lines = const [
+        [LatLng(18.50, 73.85), LatLng(18.51, 73.85)],
+      ];
+    await openMap(tester, tracker);
+    final before = tester.state(find.byType(FlutterMap));
+    tracker.calls.clear();
+    tracker
+      ..matching = matching('MATCHED', isFinal: false)
+      ..onRoads = [true]
+      ..lines = const [
+        [LatLng(18.50, 73.85), LatLng(18.53, 73.85)],
+      ];
+    await tester.pump(const Duration(seconds: 15));
+    await tester.pump();
+    expect(tracker.calls, ['sync', 'route A']);
+    expect(drawn(tester).single.points.last, const LatLng(18.53, 73.85));
+    expect(tester.state(find.byType(FlutterMap)), same(before));
+    expect(latestIsVisible(tester), isTrue, reason: 'the map follows');
+
+    tracker.failure = const TrackerException('Cannot reach the server.');
+    await tester.pump(const Duration(seconds: 15));
+    await tester.pump();
+    expect(find.byType(FlutterMap), findsOneWidget, reason: 'offline keeps the last route');
+
+    tracker.failure = null;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tracker.calls.clear();
+    await tester.pump(const Duration(seconds: 60));
+    expect(tracker.calls, isEmpty, reason: 'nobody is looking');
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+  });
+
+  testWidgets('a finished route is not fetched again', (tester) async {
+    final tracker = FakeTracker(status())
+      ..history = [trip('A', matched: true)]
+      ..matching = matching('MATCHED')
+      ..onRoads = [true]
+      ..lines = const [
+        [LatLng(18.50, 73.85), LatLng(18.51, 73.85)],
+      ];
+    await open(tester, tracker);
+    await tester.tap(find.text('2026-12-25_07-10_RahulA'));
+    await tester.pumpAndSettle();
+    expect(find.text('12.34 km'), findsOneWidget, reason: 'the reported distance stays');
+    expect(find.text('12.00 km'), findsOneWidget);
+    expect(find.text('Driving'), findsOneWidget);
+    await tester.tap(find.text('View map'));
+    await tester.pumpAndSettle();
+    tracker.calls.clear();
+    await tester.pump(const Duration(minutes: 1));
+    expect(tracker.calls, isEmpty);
+  });
+
   test('only the route of a finished trip is kept on the phone', () {
     expect(trip('A').routeVersion, '2026-12-25T03:10:00.000Z 88 2');
     expect(trip('A', ended: false).routeVersion, isNull);
+    expect(trip('A', matched: false).routeVersion, isNull);
+    expect(trip('A', matched: true).routeVersion, endsWith(' 88 2 2026-12-25T03:11:00Z'));
   });
 }

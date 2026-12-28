@@ -95,9 +95,12 @@ class Tracker internal constructor(
     // endregion
     // region Tracking sessions
 
+    /** [travelMode] is one of [TRAVEL_MODES]. The server needs it to choose roads or footpaths. */
     @Synchronized
-    fun startTracking() {
-        if (state.account?.signedOut != false) throw TrackerException("Sign in first.")
+    fun startTracking(travelMode: String) {
+        val account = state.account
+        if (account?.signedOut != false) throw TrackerException("Sign in first.")
+        require(travelMode in TRAVEL_MODES)
         val health = Health.read(context)
         if (!health.hasPermissions) {
             throw TrackerException("Allow precise location all the time to start tracking.")
@@ -106,12 +109,13 @@ class Tracker internal constructor(
             if (!health.gpsOn) throw TrackerException("Turn on GPS to start tracking.")
             val session = ActiveSession(
                 UUID.randomUUID().toString(), System.currentTimeMillis(),
-                chosenInterval() ?: state.intervalSeconds,
+                chosenInterval() ?: state.intervalSeconds, travelMode,
             )
             val payload = JSONObject()
                 .put("session_id", session.id)
                 .put("started_at", iso(session.startedAt))
                 .put("interval_seconds", session.intervalSeconds)
+                .put("travel_mode", travelMode)
             if (!add(Kind.SESSION_START, session.id, session.id, payload)) {
                 throw TrackerException("The phone's storage is full. Free some space and try again.")
             }
@@ -119,6 +123,7 @@ class Tracker internal constructor(
             state.lastAliveAt = session.startedAt
             state.bootCount = readBootCount()
             state.session = session
+            state.rememberTravelMode(account.username, travelMode)
             recordEvent("TRACKING_STARTED")
             // Settings that already endanger tracking at the start are reported as well.
             state.health = Health()
@@ -367,6 +372,7 @@ class Tracker internal constructor(
             "organisationIntervalSeconds" to state.intervalSeconds,
             "intervalOptions" to state.intervalOptions,
             "chosenIntervalSeconds" to chosenInterval(),
+            "travelMode" to if (session != null) session.travelMode else state.travelMode(owner),
             "serviceRunning" to serviceRunning,
             "online" to isOnline(),
             "pending" to outbox.pendingCount(owner),
@@ -395,6 +401,7 @@ class Tracker internal constructor(
 
     companion object {
         private const val TAG = "Tracker"
+        val TRAVEL_MODES = listOf("WALKING", "RUNNING", "DRIVING")
         private const val INTERRUPTION_MS = 3 * 60_000L
 
         @SuppressLint("StaticFieldLeak") // Holds the application context only.

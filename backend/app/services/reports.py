@@ -369,6 +369,7 @@ def trips(who: Select, first: date | None = None, last: date | None = None) -> S
                 TrackingSession.ended_at,
                 TrackingSession.status,
                 TrackingSession.interval_seconds,
+                TrackingSession.travel_mode,
                 distance.label("distance_m"),
             ),
             TrackingSession.engineer_id,
@@ -417,13 +418,14 @@ def trip_area(trip_id: uuid.UUID) -> Select:
     ).where(GpsPoint.session_id == trip_id, GpsPoint.validation_status == "ACCEPTED")
 
 
-def trip_line(trip_id: uuid.UUID) -> Select:
+def trip_line(trip_id: uuid.UUID, after: datetime | None = None) -> Select:
     """Only what drawing the route needs."""
-    return (
-        select(GpsPoint.latitude, GpsPoint.longitude, GpsPoint.gap_before)
+    query = (
+        select(GpsPoint.latitude, GpsPoint.longitude, GpsPoint.gap_before, GpsPoint.event_time)
         .where(GpsPoint.session_id == trip_id, GpsPoint.validation_status == "ACCEPTED")
         .order_by(GpsPoint.event_time, GpsPoint.client_record_id)
     )
+    return query if after is None else query.where(GpsPoint.event_time > after)
 
 
 def _points(who: Select) -> Select:

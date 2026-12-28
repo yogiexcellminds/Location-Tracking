@@ -12,6 +12,8 @@ struct ActiveSession: Codable, Equatable {
   let id: String
   let startedAt: Date
   let intervalSeconds: Int
+  /// Nil for a trip that an older version of the app started.
+  var travelMode: String?
 }
 
 /// The one place that owns sign-in, tracking sessions and the outbox. It works without the Flutter
@@ -39,6 +41,7 @@ final class Tracker {
     tracker.resumeIfActive()
   }
 
+  static let travelModes = ["WALKING", "RUNNING", "DRIVING"]
   private static let maintenanceSeconds = 60.0
   private static let interruptionSeconds = 180.0
 
@@ -138,7 +141,11 @@ final class Tracker {
 
   // MARK: Tracking sessions
 
-  func startTracking() async throws {
+  /// `travelMode` is one of `travelModes`. The server needs it to choose roads or footpaths.
+  func startTracking(_ travelMode: String) async throws {
+    guard Self.travelModes.contains(travelMode) else {
+      throw TrackerFailure(message: "Choose how you will travel.")
+    }
     health = await location.health()
     guard let owner = signedInUser else { throw TrackerFailure(message: "Sign in first.") }
     guard health.gpsOn else {
@@ -149,16 +156,18 @@ final class Tracker {
     }
     if session == nil {
       let new = ActiveSession(
-        id: newId(), startedAt: Date(), intervalSeconds: chosenInterval ?? organisationInterval)
+        id: newId(), startedAt: Date(), intervalSeconds: chosenInterval ?? organisationInterval,
+        travelMode: travelMode)
       do {
         try store.together {
           try store.add(
             owner: owner, .sessionStart, id: new.id, sessionId: new.id,
             [
               "session_id": new.id, "started_at": iso(new.startedAt),
-              "interval_seconds": new.intervalSeconds,
+              "interval_seconds": new.intervalSeconds, "travel_mode": travelMode,
             ])
           try store.set("session", encoding: new)
+          try store.set("travel_mode_\(owner)", travelMode)
           try store.set("last_point_at", nil)
           try store.set("closed_at", nil)
           try store.set("last_alive_at", encoding: new.startedAt)
@@ -475,6 +484,7 @@ final class Tracker {
       "organisationIntervalSeconds": organisationInterval,
       "intervalOptions": intervalOptions,
       "chosenIntervalSeconds": chosenInterval,
+      "travelMode": session != nil ? session?.travelMode : store.text("travel_mode_\(owner)"),
       "serviceRunning": location.running,
       "online": online,
       "pending": store.pendingCount(owner),

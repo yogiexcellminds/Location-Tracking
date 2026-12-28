@@ -53,7 +53,7 @@ final class TrackerTests: XCTestCase {
   }
 
   func testATripIsUploadedInOrder() async throws {
-    try await tracker.startTracking()
+    try await tracker.startTracking("WALKING")
     let start = try XCTUnwrap(tracker.session)
     XCTAssertTrue(location.running)
     send(Date())
@@ -83,7 +83,7 @@ final class TrackerTests: XCTestCase {
 
   func testNothingIsLostOffline() async throws {
     FakeServer.offline = true
-    try await tracker.startTracking()
+    try await tracker.startTracking("WALKING")
     send(Date())
     try await tracker.stopTracking()
     await tracker.uploadNow()
@@ -99,7 +99,7 @@ final class TrackerTests: XCTestCase {
 
   func testARefusedRecordIsKeptAndDoesNotBlockTheRest() async throws {
     FakeServer.offline = true
-    try await tracker.startTracking()
+    try await tracker.startTracking("WALKING")
     send(Date())
     FakeServer.offline = false
     FakeServer.refusePoints = true
@@ -110,7 +110,7 @@ final class TrackerTests: XCTestCase {
 
   func testAWifiSignInPageIsNotASuccessfulUpload() async throws {
     FakeServer.page = true
-    try await tracker.startTracking()
+    try await tracker.startTracking("WALKING")
     send(Date())
     await tracker.uploadNow()
     XCTAssertEqual(try stored(.sessionStart).count, 1)
@@ -140,7 +140,7 @@ final class TrackerTests: XCTestCase {
   func testTrackingNeedsAlwaysAndPrecise() async throws {
     location.current.backgroundLocation = false
     do {
-      try await tracker.startTracking()
+      try await tracker.startTracking("WALKING")
       XCTFail("started")
     } catch let failure as TrackerFailure {
       XCTAssertTrue(failure.message.contains("Always"))
@@ -150,7 +150,7 @@ final class TrackerTests: XCTestCase {
 
   func testChangedSettingsAreReportedOnce() async throws {
     FakeServer.offline = true
-    try await tracker.startTracking()
+    try await tracker.startTracking("WALKING")
     location.current.anyLocation = false
     location.current.backgroundLocation = false
     location.current.preciseLocation = false
@@ -161,7 +161,7 @@ final class TrackerTests: XCTestCase {
 
   func testATripContinuesAfterTheAppWasClosed() async throws {
     FakeServer.offline = true
-    try await tracker.startTracking()
+    try await tracker.startTracking("WALKING")
     let id = tracker.session?.id
     tracker.closing()
     try open()
@@ -174,7 +174,7 @@ final class TrackerTests: XCTestCase {
 
   func testWhatEndedTheLastProcess() async throws {
     FakeServer.offline = true
-    try await tracker.startTracking()
+    try await tracker.startTracking("WALKING")
     try open()
     tracker.reconcile(phoneStartedAt: .distantPast)
     XCTAssertEqual(try events(), ["TRACKING_STARTED"], "a quick restart, such as an update")
@@ -195,7 +195,7 @@ final class TrackerTests: XCTestCase {
 
   func testSigningOutOfflineKeepsTheSignInUntilEverythingIsUploaded() async throws {
     FakeServer.offline = true
-    try await tracker.startTracking()
+    try await tracker.startTracking("WALKING")
     try await tracker.signOut()
     XCTAssertEqual(tracker.status()["signedIn"] as? Bool, false)
     XCTAssertNotNil(accounts.account)
@@ -215,12 +215,32 @@ final class TrackerTests: XCTestCase {
 
   func testAChosenIntervalWaitsForTheNextTrip() async throws {
     try store.set("interval_options", encoding: [5, 60])
-    try await tracker.startTracking()
+    try await tracker.startTracking("WALKING")
     try tracker.chooseInterval(5)
     XCTAssertEqual(tracker.status()["intervalSeconds"] as? Int, 60)
     try await tracker.stopTracking()
-    try await tracker.startTracking()
+    try await tracker.startTracking("WALKING")
     XCTAssertEqual(tracker.session?.intervalSeconds, 5)
+  }
+
+  func testTheWayOfTravellingBelongsToTheTripAndIsOfferedAgain() async throws {
+    XCTAssertNil(tracker.status()["travelMode"] as? String)
+    try await tracker.startTracking("DRIVING")
+    await tracker.uploadNow()
+    let start = FakeServer.requests.first { $0.path == "POST /tracking/sessions" }
+    XCTAssertEqual(start?.body["travel_mode"] as? String, "DRIVING")
+    try await tracker.stopTracking()
+    XCTAssertEqual(tracker.status()["travelMode"] as? String, "DRIVING")
+    do {
+      try await tracker.startTracking("FLYING")
+      XCTFail("an unknown way of travelling was accepted")
+    } catch is TrackerFailure {}
+    XCTAssertNil(tracker.session)
+  }
+
+  func testATripStartedByAnOlderBuildGoesOn() throws {
+    let old = #"{"id":"s","startedAt":0,"intervalSeconds":60}"#
+    XCTAssertNil(try JSONDecoder().decode(ActiveSession.self, from: Data(old.utf8)).travelMode)
   }
 
   func testASignInFromTheFirstBuildStillWorks() throws {

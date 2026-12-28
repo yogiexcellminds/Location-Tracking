@@ -1,5 +1,6 @@
 import 'package:fieldtracker/src/tracking/tracker_platform.dart';
 import 'package:fieldtracker/src/tracking/tracker_status.dart';
+import 'package:fieldtracker/src/tracking/trip.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -48,7 +49,36 @@ void main() {
     await open(tester, tracker);
     await tester.tap(find.text('Start tracking'));
     await tester.pump();
-    expect(tracker.calls, ['start']);
+    expect(tracker.calls, ['start WALKING']);
+  });
+
+  testWidgets('the first trip needs a way of travelling, and later ones offer the last', (
+    tester,
+  ) async {
+    final tracker = FakeTracker(status(travelMode: null));
+    await open(tester, tracker);
+    await tester.tap(find.text('Start tracking'));
+    await tester.pump();
+    expect(tracker.calls, isEmpty);
+    expect(find.text('Choose how you will travel'), findsOneWidget);
+    await tester.tap(find.text('Driving'));
+    await tester.pump();
+    expect(find.text('Choose how you will travel'), findsNothing);
+    await tester.tap(find.text('Driving'));
+    await tester.pump();
+    await tester.tap(find.text('Start tracking'));
+    await tester.pump();
+    expect(tracker.calls, ['start DRIVING']);
+  });
+
+  testWidgets('the way of travelling cannot change during a trip', (tester) async {
+    final now = DateTime.now();
+    await open(
+      tester,
+      FakeTracker(status(sessionStartedAt: now, lastPointAt: now, travelMode: TravelMode.running)),
+    );
+    expect(find.text('Running'), findsOneWidget);
+    expect(find.text('Driving'), findsNothing);
   });
 
   testWidgets('stop asks first', (tester) async {

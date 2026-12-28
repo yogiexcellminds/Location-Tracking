@@ -155,7 +155,7 @@ class TrackerTest {
         time = System.currentTimeMillis()
     }
 
-    private fun startedTracker() = tracker.apply { signIn("Asha", "pw"); startTracking() }
+    private fun startedTracker() = tracker.apply { signIn("Asha", "pw"); startTracking("WALKING") }
 
     @Test
     fun `a trip is uploaded in an order the server can accept`() {
@@ -172,8 +172,20 @@ class TrackerTest {
         )
         assertEquals("device-1", api.calls[0].body.getString("device_id"))
         assertEquals(30, api.calls[0].body.getInt("interval_seconds"))
+        assertEquals("WALKING", api.calls[0].body.getString("travel_mode"))
         assertEquals(3, api.calls[1].body.getJSONArray("records").length())
         assertEquals(0, tracker.outbox.pendingCount("asha"))
+    }
+
+    @Test
+    fun `the way of travelling belongs to the trip and is offered again`() {
+        tracker.signIn("Asha", "pw")
+        assertNull(tracker.status()["travelMode"])
+        tracker.startTracking("DRIVING")
+        assertEquals("DRIVING", newTracker().status()["travelMode"])
+        tracker.stopTracking()
+        assertEquals("DRIVING", tracker.status()["travelMode"])
+        assertThrows(IllegalArgumentException::class.java) { tracker.startTracking("FLYING") }
     }
 
     @Test
@@ -257,10 +269,10 @@ class TrackerTest {
     fun `tracking needs GPS and permission for all the time`() {
         tracker.signIn("asha", "pw")
         setGps(false)
-        assertThrows(TrackerException::class.java) { tracker.startTracking() }
+        assertThrows(TrackerException::class.java) { tracker.startTracking("WALKING") }
         setGps(true)
         shadowOf(app).denyPermissions(ACCESS_FINE_LOCATION)
-        assertThrows(TrackerException::class.java) { tracker.startTracking() }
+        assertThrows(TrackerException::class.java) { tracker.startTracking("WALKING") }
         assertNull(tracker.state.session)
     }
 
@@ -274,11 +286,11 @@ class TrackerTest {
         tracker.stopTracking()
         val restarted = newTracker()
         restarted.heartbeat() // Fetches the organisation's interval again.
-        restarted.startTracking()
+        restarted.startTracking("WALKING")
         assertEquals(300, restarted.state.session!!.intervalSeconds)
         restarted.stopTracking()
         restarted.chooseInterval(null)
-        restarted.startTracking()
+        restarted.startTracking("WALKING")
         assertEquals(30, restarted.state.session!!.intervalSeconds)
     }
 
@@ -421,7 +433,7 @@ class TrackerTest {
     fun startingAgainIsANewTrip() {
         tracker.signIn("asha", "secret")
         repeat(2) {
-            tracker.startTracking()
+            tracker.startTracking("WALKING")
             tracker.stopTracking()
         }
         tracker.sync()

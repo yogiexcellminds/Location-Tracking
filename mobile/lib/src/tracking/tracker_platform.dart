@@ -21,7 +21,7 @@ abstract interface class TrackerPlatform {
   Stream<TrackerStatus> get status;
   Future<void> signIn(String username, String password);
   Future<void> signOut();
-  Future<void> startTracking();
+  Future<void> startTracking(TravelMode mode);
   Future<void> stopTracking();
 
   /// Applies from the next trip. Null follows the organisation's interval.
@@ -61,7 +61,7 @@ class ChannelTrackerPlatform implements TrackerPlatform {
   Future<void> signOut() => _call('signOut');
 
   @override
-  Future<void> startTracking() => _call('startTracking');
+  Future<void> startTracking(TravelMode mode) => _call('startTracking', {'travelMode': mode.code});
 
   @override
   Future<void> stopTracking() => _call('stopTracking');

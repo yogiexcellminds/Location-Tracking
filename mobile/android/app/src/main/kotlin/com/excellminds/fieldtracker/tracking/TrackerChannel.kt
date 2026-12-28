@@ -61,7 +61,9 @@ class TrackerChannel(private val activity: Activity, messenger: BinaryMessenger)
                 tracker.signIn(call.argument("username")!!, call.argument("password")!!)
             }
             "signOut" -> inBackground(result) { tracker.signOut() }
-            "startTracking" -> inBackground(result) { tracker.startTracking() }
+            "startTracking" -> inBackground(result) {
+                tracker.startTracking(call.argument("travelMode")!!)
+            }
             "stopTracking" -> inBackground(result) { tracker.stopTracking() }
             "chooseInterval" -> inBackground(result) {
                 tracker.chooseInterval(call.argument("seconds"))

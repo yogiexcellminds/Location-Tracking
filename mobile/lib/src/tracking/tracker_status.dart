@@ -1,5 +1,7 @@
 import 'dart:math';
 
+import 'trip.dart';
+
 /// What the native tracker reports. See status() in Tracker.kt and Tracker.swift for each key.
 class TrackerStatus {
   const TrackerStatus({
@@ -14,6 +16,7 @@ class TrackerStatus {
     required this.phone,
     this.iphone = false,
     this.chosenIntervalSeconds,
+    this.travelMode,
     this.displayName,
     this.employeeCode,
     this.sessionStartedAt,
@@ -41,6 +44,7 @@ class TrackerStatus {
       organisationIntervalSeconds: map['organisationIntervalSeconds']! as int,
       intervalOptions: (map['intervalOptions']! as List<Object?>).cast<int>(),
       chosenIntervalSeconds: map['chosenIntervalSeconds'] as int?,
+      travelMode: TravelMode.fromCode(map['travelMode'] as String?),
       serviceRunning: map['serviceRunning']! as bool,
       online: map['online']! as bool,
       pending: map['pending']! as int,
@@ -77,6 +81,9 @@ class TrackerStatus {
 
   /// The engineer's own choice, or null to follow the organisation.
   final int? chosenIntervalSeconds;
+
+  /// Of the current trip, or of the last one while tracking is off.
+  final TravelMode? travelMode;
   final bool serviceRunning;
   final bool online;
   final int pending;

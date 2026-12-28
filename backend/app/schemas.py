@@ -4,7 +4,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints
 
-from app.services.policy import Interval
+from app.services.policy import Interval, TravelMode
 
 ShortText = Annotated[str, StringConstraints(min_length=1, max_length=200)]
 Battery = Annotated[int, Field(ge=0, le=100)]
@@ -61,6 +61,8 @@ class SessionStart(BaseModel):
     device_id: uuid.UUID
     started_at: AwareDatetime
     interval_seconds: Interval
+    # Older app versions do not send it.
+    travel_mode: TravelMode | None = None
 
 
 class SessionEnd(BaseModel):

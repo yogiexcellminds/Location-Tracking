@@ -172,6 +172,12 @@ class _TripScreenState extends ConsumerState<TripScreen> {
                 child: Column(
                   children: [
                     Fact('Distance', _km(trip)),
+                    if (trip.matching case final matching? when matching.matchedDistanceM > 0)
+                      Fact(
+                        'Along roads and paths',
+                        '${(matching.distanceM / 1000).toStringAsFixed(2)} km',
+                      ),
+                    if (trip.travelMode case final mode?) Fact('Travelled by', mode.label),
                     Fact('Started', timeText(trip.startedAt)),
                     Fact('Ended', ended == null ? 'In progress' : timeText(ended)),
                     if (ended != null)

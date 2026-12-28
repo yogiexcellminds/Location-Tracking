@@ -31,7 +31,7 @@ class FakeTracker implements TrackerPlatform {
   @override
   Future<void> signOut() => _record('signOut');
   @override
-  Future<void> startTracking() => _record('start');
+  Future<void> startTracking(TravelMode mode) => _record('start ${mode.code}');
   @override
   Future<void> stopTracking() => _record('stop');
   @override
@@ -54,6 +54,8 @@ class FakeTracker implements TrackerPlatform {
   }
 
   List<List<LatLng>> lines = [];
+  List<bool> onRoads = [];
+  Matching? matching;
   String? routeVersion;
 
   /// Holds the route back until it is completed.
@@ -64,7 +66,7 @@ class FakeTracker implements TrackerPlatform {
     await _record('route $id');
     routeVersion = version;
     await routeArrives?.future;
-    return TripRoute(lines, mapSource);
+    return TripRoute(lines, mapSource, onRoads: onRoads, matching: matching);
   }
 
   @override
@@ -88,6 +90,7 @@ TrackerStatus status({
   int pending = 0,
   int intervalSeconds = 60,
   int? chosenIntervalSeconds,
+  TravelMode? travelMode = TravelMode.walking,
   bool signInRequired = false,
   String manufacturer = 'Google',
   PhoneHealth health = const PhoneHealth(),
@@ -105,6 +108,7 @@ TrackerStatus status({
   organisationIntervalSeconds: 60,
   intervalOptions: const [5, 10, 30, 60, 120, 300],
   chosenIntervalSeconds: chosenIntervalSeconds,
+  travelMode: travelMode,
   signInRequired: signInRequired,
   health: health,
   phone: PhoneInfo(

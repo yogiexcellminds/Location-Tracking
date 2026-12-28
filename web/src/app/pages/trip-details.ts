@@ -1,8 +1,8 @@
-import { httpResource } from '@angular/common/http';
+import { HttpClient, httpResource } from '@angular/common/http';
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Format, km, tripDuration } from '../core/format';
-import { Trip } from '../core/models';
+import { Matching, RoadRoute, Trip } from '../core/models';
 import { buildTrack } from '../core/track';
 import { LoadState } from '../shared/load-state';
 import { RouteMap } from '../shared/route-map';
@@ -17,12 +17,18 @@ import { RouteMap } from '../shared/route-map';
       <div class="page-head">
         <h1>{{ trip.name }}</h1>
         @if (trip.status === 'ACTIVE') {
-          <button type="button" (click)="resource.reload()">Refresh</button>
+          <button type="button" (click)="refresh()">Refresh</button>
         }
       </div>
       <div class="layout">
         <section aria-label="Map">
-          <app-route-map [track]="track()" [position]="null" [showNotCounted]="showNotCounted()" />
+          <app-route-map
+            [track]="track()"
+            [position]="null"
+            [showNotCounted]="showNotCounted()"
+            [road]="road()"
+            [showRecorded]="showRecorded()"
+          />
           @if (!track()) {
             <p class="now">No locations have been received for this trip.</p>
           }
@@ -50,6 +56,18 @@ import { RouteMap } from '../shared/route-map';
             <dd>{{ tripDuration(trip) }}</dd>
             <dt>Location recorded</dt>
             <dd>every {{ trip.interval_seconds }} s</dd>
+            @if (trip.travel_mode; as mode) {
+              <dt>Travelled by</dt>
+              <dd>{{ modes[mode] }}</dd>
+            }
+            @if (matching(); as matching) {
+              <dt>Roads and paths</dt>
+              <dd>{{ states[matching.status] }}</dd>
+              @if (matching.matched_distance_m > 0) {
+                <dt>Distance along them</dt>
+                <dd>{{ km(matching.distance_m) }} km</dd>
+              }
+            }
             <dt>Points used</dt>
             <dd>{{ trip.points.length - notUsed() }}</dd>
             <dt>Points not used</dt>
@@ -57,6 +75,29 @@ import { RouteMap } from '../shared/route-map';
             <dt>Phone</dt>
             <dd>{{ trip.device }}</dd>
           </dl>
+          @if (road()) {
+            <p class="now">
+              Blue follows roads and paths. Orange connects recorded points where none fit.
+            </p>
+            <label class="check">
+              <input
+                type="checkbox"
+                [checked]="showRecorded()"
+                (change)="showRecorded.set($any($event.target).checked)"
+              />
+              Show recorded points
+            </label>
+          }
+          @if (matching()?.status === 'FAILED') {
+            <p class="now" role="status">
+              Roads could not be looked for: {{ matching()?.error }}. The server tries again by
+              itself.
+            </p>
+            <button type="button" [disabled]="asking()" (click)="matchAgain()">Try now</button>
+            @if (problem(); as problem) {
+              <p role="alert">{{ problem }}</p>
+            }
+          }
           @if (track()) {
             <label class="check">
               <input
@@ -107,4 +148,53 @@ export class TripDetails {
   protected readonly track = computed(() => buildTrack(this.trip()?.points ?? []));
   protected readonly notUsed = computed(() => this.track()?.notCounted.length ?? 0);
   protected readonly showNotCounted = signal(true);
+
+  protected readonly modes = { WALKING: 'Walking', RUNNING: 'Running', DRIVING: 'Driving' };
+  protected readonly states: Record<Matching['status'], string> = {
+    PENDING: 'Being looked for',
+    MATCHED: 'Found',
+    PARTLY_MATCHED: 'Found for part of it',
+    NOT_MATCHED: 'None fit',
+    FAILED: 'Not available',
+  };
+  private readonly http = inject(HttpClient);
+  /** If this fails, the page shows the recorded points, as it does without road matching. */
+  private readonly route = httpResource<RoadRoute>(() =>
+    this.trip()?.travel_mode ? `/api/v1/trips/${this.id()}/route` : undefined,
+  );
+  protected readonly matching = computed(() =>
+    this.route.hasValue() ? this.route.value().matching : null,
+  );
+  /** Only when something was found on roads. */
+  protected readonly road = computed(() =>
+    this.route.hasValue() && this.route.value().kinds.includes('MATCHED')
+      ? this.route.value()
+      : null,
+  );
+  protected readonly showRecorded = signal(false);
+  protected readonly asking = signal(false);
+  protected readonly problem = signal('');
+
+  protected refresh(): void {
+    this.resource.reload();
+    this.route.reload();
+  }
+
+  protected matchAgain(): void {
+    this.asking.set(true);
+    this.problem.set('');
+    this.http.post(`/api/v1/trips/${this.id()}/match`, null).subscribe({
+      next: () => {
+        // The server looks for waiting trips every two seconds.
+        setTimeout(() => {
+          this.route.reload();
+          this.asking.set(false);
+        }, 4000);
+      },
+      error: () => {
+        this.problem.set('This did not work. Try again later.');
+        this.asking.set(false);
+      },
+    });
+  }
 }

@@ -14,6 +14,7 @@ import {
 import * as L from 'leaflet';
 import { Auth } from '../core/auth';
 import { Format } from '../core/format';
+import { RoadRoute } from '../core/models';
 import { Position, TimedPoint, Track } from '../core/track';
 
 const ROUTE = '#1b64be';
@@ -64,6 +65,9 @@ export class RouteMap {
   readonly track = input.required<Track | null>();
   readonly position = input.required<Position | null>();
   readonly showNotCounted = input.required<boolean>();
+  /** Drawn instead of the lines between points, which `showRecorded` adds below it. */
+  readonly road = input<RoadRoute | null>(null);
+  readonly showRecorded = input(true);
   /** The user picked a point on the map: its time in milliseconds. */
   readonly picked = output<number>();
 
@@ -73,6 +77,7 @@ export class RouteMap {
   private readonly format = inject(Format);
   private readonly map = signal<L.Map | null>(null);
   private readonly route = L.layerGroup();
+  private readonly recorded = L.layerGroup();
   private readonly notCounted = L.layerGroup();
   private readonly marker = L.circleMarker([0, 0], {
     radius: 9,
@@ -106,6 +111,7 @@ export class RouteMap {
       // Above the route and its labels.
       map.createPane('marker').style.zIndex = '660';
       map.getPane('marker')!.style.pointerEvents = 'none';
+      this.recorded.addTo(map);
       this.route.addTo(map);
       this.map.set(map);
     });
@@ -114,7 +120,11 @@ export class RouteMap {
     effect(() => {
       const map = this.map();
       if (!map) return;
-      this.draw(this.track());
+      this.draw(this.track(), this.road());
+    });
+    effect(() => {
+      const map = this.map();
+      if (!map) return;
       const bounds = this.bounds();
       map.invalidateSize();
       if (bounds)
@@ -123,6 +133,12 @@ export class RouteMap {
           paddingBottomRight: [30, 30],
           maxZoom: 17,
         });
+    });
+    effect(() => {
+      const map = this.map();
+      if (!map) return;
+      if (this.showRecorded() || !this.road()) this.recorded.addTo(map);
+      else this.recorded.remove();
     });
     effect(() => {
       const map = this.map();
@@ -142,8 +158,9 @@ export class RouteMap {
     });
   }
 
-  private draw(track: Track | null): void {
+  private draw(track: Track | null, road: RoadRoute | null): void {
     this.route.clearLayers();
+    this.recorded.clearLayers();
     this.notCounted.clearLayers();
     if (!track) return;
     for (const { from, to } of track.gaps) {
@@ -155,11 +172,14 @@ export class RouteMap {
       }).addTo(this.route);
     }
     for (const { points } of track.stretches) {
-      L.polyline(points.map(latLng), { color: ROUTE, weight: 4, interactive: false }).addTo(
-        this.route,
-      );
-      for (const point of points) this.dot(point, ROUTE, 3, this.route);
+      const line = road ? { color: GAP, weight: 1.5 } : { color: ROUTE, weight: 4 };
+      L.polyline(points.map(latLng), { ...line, interactive: false }).addTo(this.recorded);
+      for (const point of points) this.dot(point, road ? GAP : ROUTE, 3, this.recorded);
     }
+    road?.lines.forEach((line, i) => {
+      const color = road.kinds[i] === 'MATCHED' ? ROUTE : LOW_CONFIDENCE;
+      L.polyline(line, { color, weight: 4, interactive: false }).addTo(this.route);
+    });
     for (const point of track.notCounted) {
       const color = point.status === 'REJECTED' ? REJECTED : LOW_CONFIDENCE;
       this.dot(point, color, 5, this.notCounted);

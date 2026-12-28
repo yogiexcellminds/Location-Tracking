@@ -16,6 +16,8 @@ class NoMap {
   readonly track = input<unknown>();
   readonly position = input<unknown>();
   readonly showNotCounted = input<boolean>();
+  readonly road = input<unknown>();
+  readonly showRecorded = input<boolean>();
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve));
@@ -40,6 +42,7 @@ const ended: TripRow = {
   ended_at: '2026-12-25T03:10:00Z',
   status: 'ENDED',
   interval_seconds: 60,
+  travel_mode: null,
   distance_m: 12340,
 };
 const active: TripRow = { ...ended, trip_id: 't2', ended_at: null, status: 'ACTIVE' };
@@ -56,10 +59,11 @@ describe('trips', () => {
         { provide: Auth, useValue: auth },
       ],
     });
-    TestBed.overrideComponent(RoutePlayback, {
-      remove: { imports: [RouteMap] },
-      add: { imports: [NoMap] },
-    });
+    for (const page of [RoutePlayback, TripDetails])
+      TestBed.overrideComponent(page, {
+        remove: { imports: [RouteMap] },
+        add: { imports: [NoMap] },
+      });
     server = TestBed.inject(HttpTestingController);
   });
 
@@ -77,6 +81,50 @@ describe('trips', () => {
     expect(rows[1].textContent).toContain('2026-12-25_07-10_Rahul');
     expect(rows[1].textContent).toContain('1 h 30 min');
     expect(rows[1].textContent).toContain('12.34');
+  });
+
+  describe('road matching', () => {
+    const matching = {
+      status: 'MATCHED',
+      final: true,
+      distance_m: 12000,
+      matched_distance_m: 12000,
+      matched_at: '2026-12-25T03:11:00Z',
+      error: null,
+    };
+    const open = async (route: object) => {
+      const fixture = TestBed.createComponent(TripDetails);
+      fixture.componentRef.setInput('id', 't1');
+      fixture.detectChanges();
+      server.expectOne('/api/v1/trips/t1').flush({ ...ended, travel_mode: 'DRIVING', points: [] });
+      await settle();
+      fixture.detectChanges();
+      server.expectOne('/api/v1/trips/t1/route').flush(route);
+      await settle();
+      fixture.detectChanges();
+      return fixture.nativeElement as HTMLElement;
+    };
+
+    it('shows both distances, the reported one first', async () => {
+      const page = await open({ lines: [[[18.5, 73.8]]], kinds: ['MATCHED'], matching });
+      expect(page.querySelector('.total')!.textContent).toContain('12.34 km');
+      expect(page.textContent).toContain('12.00 km');
+      expect(page.textContent).toContain('Driving');
+      expect(page.textContent).toContain('Show recorded points');
+    });
+
+    it('does not claim roads that were not found, and can try again', async () => {
+      const page = await open({
+        lines: [[[18.5, 73.8]]],
+        kinds: ['GPS'],
+        matching: { ...matching, status: 'FAILED', matched_distance_m: 0, error: 'timed out' },
+      });
+      expect(page.textContent).toContain('timed out');
+      expect(page.textContent).not.toContain('Blue follows roads');
+      const again = [...page.querySelectorAll('button')].find((b) => b.textContent === 'Try now');
+      again!.click();
+      expect(server.expectOne('/api/v1/trips/t1/match').request.method).toBe('POST');
+    });
   });
 
   it('explains a trip that cannot be opened', async () => {
