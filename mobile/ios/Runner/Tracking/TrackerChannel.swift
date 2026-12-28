@@ -39,7 +39,8 @@ final class TrackerChannel: NSObject {
       case "trips":
         reply = try await tracker.read("/mobile/trips?offset=\(arguments["offset"] as? Int ?? 0)")
       case "trip": reply = try await tracker.read("/mobile/trips/\(id)")
-      case "tripRoute": reply = try await tracker.read("/mobile/trips/\(id)/route")
+      case "tripRoute":
+        reply = try await tracker.tripRoute(id, version: arguments["version"] as? String)
       case "logError": tracker.log("ERROR", text("code"), text("message"))
       case "openSettings": openSettings(tracker, text("target"))
       default: return result(FlutterMethodNotImplemented)

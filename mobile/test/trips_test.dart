@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fieldtracker/src/tracking/tracker_platform.dart';
 import 'package:fieldtracker/src/tracking/trip.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -7,7 +9,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'fake_tracker.dart';
 
-Trip trip(String id, {bool ended = true}) => Trip.fromJson({
+Trip trip(String id, {bool ended = true, bool area = false}) => Trip.fromJson({
   'trip_id': id,
   'name': '2026-12-25_07-10_Rahul$id',
   'started_at': '2026-12-25T01:40:00Z',
@@ -17,6 +19,13 @@ Trip trip(String id, {bool ended = true}) => Trip.fromJson({
   'device': 'Samsung SM-A546E',
   'points_used': 88,
   'points_not_used': 2,
+  if (area) ...{
+    'area': [
+      [18.5, 73.85],
+      [18.54, 73.86],
+    ],
+    'map': {'tile_url': mapSource.tileUrl, 'attribution': mapSource.attribution},
+  },
 });
 
 void main() {
@@ -108,5 +117,36 @@ void main() {
     await tester.tap(find.text('View map'));
     await tester.pumpAndSettle();
     expect(find.textContaining('No locations'), findsOneWidget);
+  });
+
+  testWidgets('the map is shown before the route has arrived', (tester) async {
+    final tracker = FakeTracker(status())
+      ..history = [trip('A', area: true)]
+      ..routeArrives = Completer()
+      ..lines = const [
+        [LatLng(18.50, 73.85), LatLng(18.54, 73.86)],
+      ];
+    await open(tester, tracker);
+    await tester.tap(find.text('2026-12-25_07-10_RahulA'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('View map'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    final map = find.byType(FlutterMap);
+    expect(map, findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(find.text('Start'), findsNothing);
+    final before = tester.state(map);
+
+    tracker.routeArrives!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Start'), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(tester.state(map), same(before), reason: 'the map stays where the engineer moved it');
+  });
+
+  test('only the route of a finished trip is kept on the phone', () {
+    expect(trip('A').routeVersion, '2026-12-25T03:10:00.000Z 88 2');
+    expect(trip('A', ended: false).routeVersion, isNull);
   });
 }

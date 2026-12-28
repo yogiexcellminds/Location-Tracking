@@ -58,6 +58,7 @@ commands, through `TrackerChannel.kt` and `lib/src/tracking/tracker_platform.dar
 | `SyncEngine.kt` | Uploads the queue in order |
 | `SyncJob.kt` | Uploads what is left when tracking is off |
 | `Health.kt` | GPS, permission and battery settings, and the events their changes cause |
+| `RouteCache.kt` | Keeps the routes of finished trips, so that their maps open at once |
 | `PhoneSettings.kt` | Opens permission prompts and manufacturer settings |
 
 ## To check on real phones

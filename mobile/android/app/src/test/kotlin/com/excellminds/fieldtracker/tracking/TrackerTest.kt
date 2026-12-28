@@ -391,6 +391,24 @@ class TrackerTest {
     }
 
     @Test
+    fun aFinishedRouteIsKeptUntilItChangesOrTheEngineerSignsOut() {
+        tracker.signIn("asha", "secret")
+        val id = "7f0c2f4e-52a5-4a53-9b51-3b0f5f0f7a11"
+        val requests = { api.paths().count { it.endsWith("/route") } }
+        tracker.tripRoute(id)
+        tracker.tripRoute(id, "v1")
+        assertEquals("a trip in progress is not kept", 2, requests())
+        assertEquals("/mobile/trips/$id/route", tracker.tripRoute(id, "v1").getString("path"))
+        assertEquals(2, requests())
+        tracker.tripRoute(id, "v2")
+        assertEquals(3, requests())
+        tracker.signOut()
+        tracker.signIn("asha", "secret")
+        tracker.tripRoute(id, "v2")
+        assertEquals(4, requests())
+    }
+
+    @Test
     fun tripHistoryExplainsAnExpiredSignIn() {
         tracker.signIn("asha", "secret")
         api.acceptedToken = 2

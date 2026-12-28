@@ -29,7 +29,10 @@ final class Tracker {
     let api = ApiClient(
       baseUrl: Bundle.main.object(forInfoDictionaryKey: "ApiBaseUrl") as? String ?? "",
       accounts: Keychain())
-    let tracker = Tracker(store: store, api: api, location: PhoneLocation())
+    let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+    let tracker = Tracker(
+      store: store, api: api, location: PhoneLocation(),
+      routes: RouteCache(folder: caches.appendingPathComponent("routes")))
     shared = tracker
     tracker.watchPhone()
     tracker.reconcile(phoneStartedAt: Phone.startedAt)
@@ -42,6 +45,7 @@ final class Tracker {
   let store: Store
   let api: ApiClient
   let location: LocationSource
+  private let routes: RouteCache
   private lazy var engine = SyncEngine(store: store, api: api) { [weak self] message in
     self?.log("WARNING", "SYNC_FAILED", message)
   }
@@ -62,7 +66,8 @@ final class Tracker {
   private var uploading = false
   private let network = NWPathMonitor()
 
-  init(store: Store, api: ApiClient, location: LocationSource) {
+  init(store: Store, api: ApiClient, location: LocationSource, routes: RouteCache) {
+    self.routes = routes
     self.store = store
     self.api = api
     self.location = location
@@ -97,6 +102,7 @@ final class Tracker {
         guard let account = try await api.signIn(username: username, password: password) else {
           throw TrackerFailure(message: "This account is not set up as an engineer.")
         }
+        routes.clear()
         api.account = account
       } catch ApiFailure.refused(_, _, let message) {
         throw TrackerFailure(message: message)
@@ -125,6 +131,7 @@ final class Tracker {
     recordEvent("USER_LOGGED_OUT")
     // Kept until the queue is empty, so that a sign-out without signal loses nothing.
     api.account?.signedOut = true
+    routes.clear()
     onChange()
     await uploadNow()
   }
@@ -442,6 +449,14 @@ final class Tracker {
       throw TrackerFailure(
         message: "Cannot reach the server. Trips are shown when you are online.")
     }
+  }
+
+  /// A route with a `version` is kept on the phone until its version changes.
+  func tripRoute(_ id: String, version: String?) async throws -> String {
+    if let version, let saved = routes.get(id, version: version) { return saved }
+    let route = try await read("/mobile/trips/\(id)/route")
+    if let version { routes.put(id, version: version, route) }
+    return route
   }
 
   // MARK: Status
