@@ -384,6 +384,7 @@ class TrackerTest {
         val id = "7f0c2f4e-52a5-4a53-9b51-3b0f5f0f7a11"
         assertEquals("/mobile/trips?offset=30", tracker.trips(30).getString("path"))
         assertEquals("/mobile/trips/$id", tracker.trip(id).getString("path"))
+        assertEquals("/mobile/trips/$id/route", tracker.tripRoute(id).getString("path"))
         server.shutdown()
         val error = assertThrows(TrackerException::class.java) { tracker.trips(0) }
         assertTrue(error.message!!.contains("online"))

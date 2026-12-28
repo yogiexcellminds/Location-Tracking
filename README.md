@@ -56,7 +56,7 @@ Each Start and Stop of tracking is one trip, named after its start and the engin
 `2026-12-25_07-10_Rahul`. Spaces in a name become hyphens. The name is worked out from the current
 display name, not stored, so correcting a person's name also corrects their trips. Engineers see
 their own trips in the app, under My trips; administrators see everyone's in the portal, and
-managers those of their regions. Route playback shows an engineer's whole day or one of its trips. A trip stays "in progress" until the phone has uploaded its end.
+managers those of their regions. The app shows a trip on a map as well, with the same map provider as the portal. Route playback shows an engineer's whole day or one of its trips. A trip stays "in progress" until the phone has uploaded its end.
 
 ## Values that need a decision
 
@@ -73,7 +73,7 @@ administrator changes them in the portal, under Admin > Tracking settings.
 | Silence after which an interruption alert is raised | 20 min |
 
 Also open: the map provider (`MAP_TILE_URL`; the default public OpenStreetMap server is for
-development only, and it can see which map areas are viewed), production sign-in (the built-in one is for development), how long location history is
+development only, and it can see which map areas are viewed, in the portal and in the app), production sign-in (the built-in one is for development), how long location history is
 kept, tracking hours and employee notice, supported phones, and the permanent application ID
 (`com.excellminds.fieldtracker`).
 

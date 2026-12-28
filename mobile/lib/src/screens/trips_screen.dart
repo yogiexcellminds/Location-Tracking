@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../tracking/tracker_platform.dart';
 import '../tracking/trip.dart';
 import 'fact.dart';
+import 'trip_map_screen.dart';
 
 String _km(Trip trip) => '${(trip.distanceM / 1000).toStringAsFixed(2)} km';
 
@@ -102,7 +103,7 @@ class _TripsScreenState extends ConsumerState<TripsScreen> {
                 child: Center(child: CircularProgressIndicator()),
               )
             else if (_error case final error?)
-              _Problem(error, onRetry: () => _load(fromStart: _trips.isEmpty))
+              Problem(error, onRetry: () => _load(fromStart: _trips.isEmpty))
             else if (_trips.isEmpty)
               const Padding(
                 padding: EdgeInsets.all(24),
@@ -184,29 +185,19 @@ class _TripScreenState extends ConsumerState<TripScreen> {
                 ),
               ),
             ),
-            if (_error case final error?) _Problem(error, onRetry: _load),
+            const SizedBox(height: 8),
+            FilledButton.icon(
+              icon: const Icon(Icons.map_outlined),
+              label: const Text('View map'),
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(builder: (_) => TripMapScreen(trip: trip)),
+              ),
+            ),
+            if (_error case final error?) Problem(error, onRetry: _load),
           ],
         ),
       ),
     );
   }
-}
-
-class _Problem extends StatelessWidget {
-  const _Problem(this.text, {required this.onRetry});
-
-  final String text;
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.all(24),
-    child: Column(
-      children: [
-        Text(text, textAlign: TextAlign.center),
-        const SizedBox(height: 8),
-        OutlinedButton(onPressed: onRetry, child: const Text('Try again')),
-      ],
-    ),
-  );
 }

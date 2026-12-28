@@ -12,6 +12,7 @@ class TrackerStatus {
     required this.pending,
     required this.health,
     required this.phone,
+    this.recordsTrips = true,
     this.chosenIntervalSeconds,
     this.displayName,
     this.employeeCode,
@@ -31,6 +32,7 @@ class TrackerStatus {
     }
 
     return TrackerStatus(
+      recordsTrips: map['recordsTrips'] as bool? ?? true,
       signedIn: map['signedIn']! as bool,
       displayName: map['displayName'] as String?,
       employeeCode: map['employeeCode'] as String?,
@@ -59,6 +61,8 @@ class TrackerStatus {
     );
   }
 
+  /// False on an iPhone, where the app only shows trips.
+  final bool recordsTrips;
   final bool signedIn;
   final String? displayName;
   final String? employeeCode;
