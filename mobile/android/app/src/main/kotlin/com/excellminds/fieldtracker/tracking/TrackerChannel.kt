@@ -74,6 +74,7 @@ class TrackerChannel(private val activity: Activity, messenger: BinaryMessenger)
             }
             "trips" -> reading(result) { tracker.trips(call.argument("offset")!!) }
             "trip" -> reading(result) { tracker.trip(call.argument("id")!!) }
+            "tripRoute" -> reading(result) { tracker.tripRoute(call.argument("id")!!) }
             "logError" -> inBackground(result) {
                 tracker.log("ERROR", call.argument("code")!!, call.argument("message")!!)
             }

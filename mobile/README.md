@@ -17,6 +17,18 @@ ORG_GRADLE_PROJECT_apiBaseUrl=http://192.168.1.20:8000/api/v1 flutter run
 Release builds refuse an address that is not `https`, and are signed only if
 `android/key.properties` exists (`storeFile`, `storePassword`, `keyAlias`, `keyPassword`).
 
+## iPhone
+
+The iPhone app only shows trips: sign-in, My trips, details and map. Recording exists on Android
+only. `ios/Runner/TripViewer.swift` answers the same calls as `TrackerChannel.kt`.
+
+```sh
+FLUTTER_XCODE_DEVELOPMENT_TEAM=YOUR_TEAM_ID \
+FLUTTER_XCODE_API_BASE_URL=http://192.168.1.20:8000/api/v1 flutter run --profile
+```
+
+Profile builds open from the home screen; debug builds do not. Release builds need `https`.
+
 ## Tests
 
 ```sh

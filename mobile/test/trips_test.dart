@@ -1,6 +1,8 @@
 import 'package:fieldtracker/src/tracking/tracker_platform.dart';
 import 'package:fieldtracker/src/tracking/trip.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'fake_tracker.dart';
@@ -65,5 +67,46 @@ void main() {
     await tester.tap(find.text('Try again'));
     await tester.pumpAndSettle();
     expect(find.textContaining('No trips yet'), findsOneWidget);
+  });
+
+  Future<void> openMap(WidgetTester tester, FakeTracker tracker) async {
+    await open(tester, tracker);
+    await tester.tap(find.text('2026-12-25_07-10_RahulA'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('View map'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('a trip is drawn on the map, each known stretch by itself', (tester) async {
+    final tracker = FakeTracker(status())
+      ..history = [trip('A')]
+      ..lines = const [
+        [LatLng(18.50, 73.85), LatLng(18.51, 73.85)],
+        [LatLng(18.53, 73.86), LatLng(18.54, 73.86)],
+      ];
+    await openMap(tester, tracker);
+    expect(tracker.calls.last, 'route A');
+    final drawn = tester.widget<PolylineLayer>(find.byType(PolylineLayer)).polylines;
+    expect(drawn.map((line) => line.points), containsAll(tracker.lines));
+    expect(find.text('Start'), findsOneWidget);
+    expect(find.text('End'), findsOneWidget);
+    expect(find.text('© Test'), findsOneWidget);
+  });
+
+  testWidgets('a trip with one point or none still opens', (tester) async {
+    final tracker = FakeTracker(status())
+      ..history = [trip('A')]
+      ..lines = const [
+        [LatLng(18.50, 73.85)],
+      ];
+    await openMap(tester, tracker);
+    expect(find.byType(FlutterMap), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    tracker.lines = [];
+    await tester.tap(find.text('View map'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('No locations'), findsOneWidget);
   });
 }

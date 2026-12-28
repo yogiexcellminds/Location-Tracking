@@ -92,7 +92,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 ? null
                 : () => _confirm(
                     'Sign out',
-                    'Tracking stops. Records still on this phone are uploaded when it is online.',
+                    status.recordsTrips
+                        ? 'Tracking stops. Records still on this phone are uploaded when it is online.'
+                        : 'You have to sign in again to see your trips.',
                     (tracker) => tracker.signOut(),
                   ),
           ),
@@ -111,20 +113,29 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               const _Warning(
                 'This phone\'s storage is full, so your route is not being saved. Free some space.',
               ),
-            _TrackingCard(
-              status: status,
-              onStart: _busy || !status.health.canTrack
-                  ? null
-                  : () => _run((tracker) => tracker.startTracking()),
-              onStop: _busy
-                  ? null
-                  : () => _confirm(
-                      'Stop tracking',
-                      'Your route will no longer be recorded.',
-                      (tracker) => tracker.stopTracking(),
-                    ),
-              onChooseInterval: _busy ? null : _chooseInterval,
-            ),
+            if (!status.recordsTrips)
+              const Card(
+                child: ListTile(
+                  leading: Icon(Icons.info_outline),
+                  title: Text('This iPhone app shows your trips'),
+                  subtitle: Text('To record a trip, use Field Tracker on an Android phone.'),
+                ),
+              )
+            else
+              _TrackingCard(
+                status: status,
+                onStart: _busy || !status.health.canTrack
+                    ? null
+                    : () => _run((tracker) => tracker.startTracking()),
+                onStop: _busy
+                    ? null
+                    : () => _confirm(
+                        'Stop tracking',
+                        'Your route will no longer be recorded.',
+                        (tracker) => tracker.stopTracking(),
+                      ),
+                onChooseInterval: _busy ? null : _chooseInterval,
+              ),
             Card(
               child: ListTile(
                 leading: const Icon(Icons.route),
@@ -142,7 +153,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 phone: status.phone,
                 onOpen: (target) => _run((tracker) => tracker.openSettings(target)),
               ),
-            _SyncCard(status: status, onSync: _busy ? null : () => _run((t) => t.sync())),
+            if (status.recordsTrips)
+              _SyncCard(status: status, onSync: _busy ? null : () => _run((t) => t.sync())),
             _PhoneCard(status: status),
           ],
         ),
@@ -393,7 +405,7 @@ class _PhoneCard extends StatelessWidget {
           children: [
             if (status.employeeCode case final code?) Fact('Employee code', code),
             Fact('Phone', '${phone.manufacturer} ${phone.model}'),
-            Fact('Android version', phone.androidVersion),
+            Fact(status.recordsTrips ? 'Android version' : 'iOS version', phone.androidVersion),
             Fact('App version', phone.appVersion),
             if (phone.batteryPercent case final battery?) Fact('Battery', '$battery%'),
           ],

@@ -177,6 +177,9 @@ class Tracker internal constructor(
 
     fun trip(id: String): JSONObject = readTrips("/mobile/trips/${UUID.fromString(id)}")
 
+    fun tripRoute(id: String): JSONObject =
+        readTrips("/mobile/trips/${UUID.fromString(id)}/route")
+
     private fun readTrips(path: String): JSONObject = try {
         api.call("GET", path)
     } catch (e: ApiException) {

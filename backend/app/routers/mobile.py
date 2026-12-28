@@ -185,6 +185,25 @@ def get_own_trip(trip_id: uuid.UUID, engineer: CurrentEngineer, db: Db) -> dict[
     return {**trip, **db.execute(reports.trip_point_counts(trip_id)).mappings().one()}
 
 
+@router.get("/mobile/trips/{trip_id}/route")
+def get_own_route(trip_id: uuid.UUID, engineer: CurrentEngineer, db: Db) -> dict[str, Any]:
+    """The accepted points as [latitude, longitude], a new line wherever the route is unknown."""
+    if _own_session(db, engineer, trip_id) is None:
+        raise ApiError(404, "TRIP_NOT_FOUND", "Trip was not found.")
+    lines: list[list[tuple[float, float]]] = []
+    for point in db.execute(reports.trip_points(_own(engineer), trip_id)).mappings():
+        if point["status"] != "ACCEPTED":
+            continue
+        if point["gap_before"] or not lines:
+            lines.append([])
+        lines[-1].append((round(point["latitude"], 6), round(point["longitude"], 6)))
+    settings = get_settings()
+    return {
+        "lines": lines,
+        "map": {"tile_url": settings.map_tile_url, "attribution": settings.map_attribution},
+    }
+
+
 def _ingest(
     db: Session,
     batch_id: uuid.UUID,

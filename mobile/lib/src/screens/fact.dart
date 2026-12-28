@@ -39,3 +39,23 @@ class Fact extends StatelessWidget {
     );
   }
 }
+
+/// Something could not be loaded, and can be tried again.
+class Problem extends StatelessWidget {
+  const Problem(this.text, {required this.onRetry, super.key});
+
+  final String text;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.all(24),
+    child: Column(
+      children: [
+        Text(text, textAlign: TextAlign.center),
+        const SizedBox(height: 8),
+        OutlinedButton(onPressed: onRetry, child: const Text('Try again')),
+      ],
+    ),
+  );
+}

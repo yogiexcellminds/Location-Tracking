@@ -1,0 +1,4 @@
+#include "Generated.xcconfig"
+// The development computer, as the simulator sees it. Set FLUTTER_XCODE_API_BASE_URL for another
+// address. "$()" keeps the two slashes from starting a comment.
+API_BASE_URL = http:/$()/localhost:8000/api/v1

@@ -5,6 +5,7 @@ import 'package:fieldtracker/src/tracking/tracker_platform.dart';
 import 'package:fieldtracker/src/tracking/tracker_status.dart';
 import 'package:fieldtracker/src/tracking/trip.dart';
 import 'package:flutter/widgets.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class FakeTracker implements TrackerPlatform {
@@ -50,6 +51,14 @@ class FakeTracker implements TrackerPlatform {
     return history.firstWhere((trip) => trip.id == id);
   }
 
+  List<List<LatLng>> lines = [];
+
+  @override
+  Future<TripRoute> tripRoute(String id) async {
+    await _record('route $id');
+    return TripRoute(lines, tileUrl: 'https://tiles.test/{z}/{x}/{y}.png', attribution: '© Test');
+  }
+
   @override
   Future<void> openSettings(SettingsTarget target) => _record('open ${target.name}');
   @override
@@ -62,6 +71,7 @@ Widget testApp(FakeTracker tracker) => ProviderScope(
 );
 
 TrackerStatus status({
+  bool recordsTrips = true,
   bool signedIn = true,
   DateTime? sessionStartedAt,
   DateTime? lastPointAt,
@@ -74,6 +84,7 @@ TrackerStatus status({
   String manufacturer = 'Google',
   PhoneHealth health = const PhoneHealth(),
 }) => TrackerStatus(
+  recordsTrips: recordsTrips,
   signedIn: signedIn,
   displayName: 'Asha Patil',
   employeeCode: 'SE-104',

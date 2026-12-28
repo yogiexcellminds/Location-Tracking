@@ -99,4 +99,14 @@ void main() {
     await open(tester, FakeTracker(status(signInRequired: true)));
     expect(find.textContaining('Your sign-in has expired'), findsOneWidget);
   });
+
+  testWidgets('an app that only shows trips offers no tracking', (tester) async {
+    await open(tester, FakeTracker(status(recordsTrips: false)));
+    expect(find.text('Start tracking'), findsNothing);
+    expect(find.text('Upload now'), findsNothing);
+    expect(find.text('iOS version'), findsOneWidget);
+    await tester.tap(find.text('My trips'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('No trips yet'), findsOneWidget);
+  });
 }

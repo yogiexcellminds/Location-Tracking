@@ -1,3 +1,5 @@
+import 'package:latlong2/latlong.dart';
+
 /// One Start and Stop of tracking, as the server knows it.
 class Trip {
   const Trip({
@@ -52,4 +54,31 @@ class TripPage {
 
   final List<Trip> trips;
   final bool more;
+}
+
+class TripRoute {
+  const TripRoute(this.lines, {required this.tileUrl, required this.attribution});
+
+  factory TripRoute.fromJson(Map<String, Object?> json) {
+    final map = json['map']! as Map<String, Object?>;
+    return TripRoute(
+      [
+        for (final line in json['lines']! as List<Object?>)
+          [
+            for (final point in line! as List<Object?>)
+              if (point case [final num latitude, final num longitude])
+                LatLng(latitude.toDouble(), longitude.toDouble()),
+          ],
+      ],
+      tileUrl: map['tile_url']! as String,
+      attribution: map['attribution']! as String,
+    );
+  }
+
+  /// Stretches without an interruption, in time order. Between them the route is not known.
+  final List<List<LatLng>> lines;
+
+  /// The organisation's map provider.
+  final String tileUrl;
+  final String attribution;
 }

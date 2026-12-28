@@ -171,3 +171,21 @@ def test_alerts_say_which_trip_they_belong_to(db, client, rahul):
     }
     rahul.batch("/device-events/batch", [event])
     assert sign_in(client, "boss")("/alerts").json()["items"][0]["session_id"] == trip_id
+
+
+def test_own_route_is_broken_where_it_is_unknown(client, rahul, priya):
+    trip_id = drive(rahul, MORNING)  # the last of its five points does not count
+    later = MORNING + timedelta(hours=2)
+    rahul.batch("/locations/batch", [point(later), point(later + timedelta(minutes=1))], trip_id)
+    path = f"/mobile/trips/{trip_id}/route"
+    route = sign_in(client, "rahul")(path).json()
+    assert [len(line) for line in route["lines"]] == [4, 2]
+    assert route["lines"][0][:2] == [[18.5, 73.85], [18.505, 73.85]]
+    assert "{z}" in route["map"]["tile_url"]
+    assert sign_in(client, "priya")(path).status_code == 404
+    assert client.get(path).status_code == 401
+
+
+def test_route_of_a_trip_without_points_is_empty(client, rahul):
+    trip_id = rahul.start(MORNING)
+    assert sign_in(client, "rahul")(f"/mobile/trips/{trip_id}/route").json()["lines"] == []
