@@ -103,8 +103,9 @@ ThemeData appTheme(Brightness brightness) {
     ),
     cardTheme: CardThemeData(
       color: surface,
-      elevation: 0,
-      margin: const EdgeInsets.only(bottom: 12),
+      elevation: light ? 1.5 : 0,
+      shadowColor: const Color(0x330F172A),
+      margin: const EdgeInsets.only(bottom: 14),
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
@@ -145,20 +146,23 @@ ThemeData appTheme(Brightness brightness) {
         textStyle: label.copyWith(fontSize: 14),
       ),
     ),
-    segmentedButtonTheme: SegmentedButtonThemeData(
-      style: ButtonStyle(
-        shape: WidgetStatePropertyAll(rounded),
-        side: WidgetStatePropertyAll(BorderSide(color: line)),
-        textStyle: WidgetStatePropertyAll(label.copyWith(fontSize: 14)),
-        backgroundColor: WidgetStateProperty.resolveWith(
-          (states) => states.contains(WidgetState.selected)
-              ? (light ? const Color(0xFFE0F2FE) : const Color(0xFF1D3A6B))
-              : null,
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor: surface,
+      surfaceTintColor: Colors.transparent,
+      indicatorColor: Colors.transparent,
+      height: 68,
+      iconTheme: WidgetStateProperty.resolveWith(
+        (states) => IconThemeData(
+          size: 26,
+          color: states.contains(WidgetState.selected) ? colors.primary : colors.onSurfaceVariant,
         ),
-        foregroundColor: WidgetStateProperty.resolveWith(
-          (states) => states.contains(WidgetState.selected)
-              ? (light ? const Color(0xFF1D4ED8) : Colors.white)
-              : colors.onSurfaceVariant,
+      ),
+      labelTextStyle: WidgetStateProperty.resolveWith(
+        (states) => TextStyle(
+          fontFamily: 'Inter',
+          fontSize: 12.5,
+          fontWeight: FontWeight.w500,
+          color: states.contains(WidgetState.selected) ? colors.primary : colors.onSurfaceVariant,
         ),
       ),
     ),

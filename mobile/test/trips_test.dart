@@ -61,7 +61,7 @@ void main() {
     expect(find.text('12.34 km'), findsNWidgets(2));
     expect(find.text('In progress'), findsOneWidget);
     expect(find.text('1 h 30 min'), findsOneWidget);
-    expect(find.text('2 trips • December 2026'), findsOneWidget);
+    expect(find.text('2 trips recorded • December 2026'), findsOneWidget);
 
     await tester.tap(find.text('2026-12-25_07-10_RahulA'));
     await tester.pumpAndSettle();

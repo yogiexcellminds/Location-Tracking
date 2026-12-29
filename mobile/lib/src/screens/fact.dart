@@ -39,7 +39,7 @@ class Fact extends StatelessWidget {
             child: Text(
               value,
               textAlign: TextAlign.end,
-              style: const TextStyle(fontWeight: FontWeight.w500),
+              style: const TextStyle(fontWeight: FontWeight.w600),
             ),
           ),
         ],
@@ -87,9 +87,10 @@ class FactList extends StatelessWidget {
 
 /// A few words on a soft colour.
 class Pill extends StatelessWidget {
-  const Pill(this.text, {this.tone, super.key});
+  const Pill(this.text, {this.icon, this.tone, super.key});
 
   final String text;
+  final Widget? icon;
 
   /// Grey without one.
   final Tone? tone;
@@ -99,10 +100,24 @@ class Pill extends StatelessWidget {
     final tone = this.tone ?? Tones.of(context).off;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(color: tone.soft, borderRadius: BorderRadius.circular(99)),
-      child: Text(
-        text,
-        style: TextStyle(color: tone.strong, fontSize: 13, fontWeight: FontWeight.w500),
+      decoration: BoxDecoration(color: tone.soft, borderRadius: BorderRadius.circular(8)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon case final icon?) ...[
+            IconTheme(
+              data: IconThemeData(size: 16, color: tone.strong),
+              child: icon,
+            ),
+            const SizedBox(width: 5),
+          ],
+          Flexible(
+            child: Text(
+              text,
+              style: TextStyle(color: tone.strong, fontSize: 13, fontWeight: FontWeight.w500),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -112,7 +127,7 @@ class Pill extends StatelessWidget {
 class RoundIcon extends StatelessWidget {
   const RoundIcon(this.icon, {required this.tone, this.size = 44, super.key});
 
-  final IconData icon;
+  final Widget icon;
   final Tone tone;
   final double size;
 
@@ -121,7 +136,11 @@ class RoundIcon extends StatelessWidget {
     width: size,
     height: size,
     decoration: BoxDecoration(color: tone.soft, shape: BoxShape.circle),
-    child: Icon(icon, size: size / 2, color: tone.strong),
+    alignment: Alignment.center,
+    child: IconTheme(
+      data: IconThemeData(size: size / 2, color: tone.strong),
+      child: icon,
+    ),
   );
 }
 

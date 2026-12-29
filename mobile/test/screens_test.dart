@@ -161,7 +161,7 @@ void main() {
     final tracker = FakeTracker(status(sessionStartedAt: now, lastPointAt: now, pending: 12));
     await open(tester, tracker);
     expect(find.text('Tracking is active'), findsOneWidget);
-    expect(find.text('12 records'), findsOneWidget);
+    expect(find.text('12 records pending'), findsOneWidget);
 
     await tester.tap(find.text('Stop tracking'));
     await tester.pumpAndSettle();
@@ -179,14 +179,14 @@ void main() {
   testWidgets('the engineer chooses how often to record', (tester) async {
     final tracker = FakeTracker(status());
     await open(tester, tracker);
-    await tester.tap(find.text('Change how often'));
+    await tester.tap(find.text('Change'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(tracker.calls, isEmpty);
 
     for (final option in ['Every 5 seconds', 'Every 5 minutes', 'Set by your organisation']) {
-      await tester.tap(find.text('Change how often'));
+      await tester.tap(find.text('Change'));
       await tester.pumpAndSettle();
       await tester.tap(find.text(option));
       await tester.pumpAndSettle();
@@ -200,7 +200,7 @@ void main() {
       tester,
       FakeTracker(status(sessionStartedAt: now, lastPointAt: now, chosenIntervalSeconds: 300)),
     );
-    expect(find.text('Every minute'), findsOneWidget);
+    expect(find.text('Records every minute ·'), findsOneWidget);
     expect(find.text('From your next trip'), findsOneWidget);
     expect(find.text('Every 5 minutes'), findsOneWidget);
   });
@@ -218,12 +218,50 @@ void main() {
       ),
     );
     await open(tester, blocked);
-    expect(find.text('iOS version'), findsOneWidget);
     expect(find.text('Turn on Background App Refresh'), findsOneWidget);
     await tester.tap(find.text('Start tracking'));
     await tester.tap(find.text('Always allow location'));
     await tester.pump();
     expect(blocked.calls, ['open backgroundLocation']);
+  });
+
+  testWidgets('the tabs lead to trips, sync and settings, and back leads home', (tester) async {
+    final tracker = FakeTracker(status(iphone: true, pending: 1));
+    await open(tester, tracker);
+    Future<void> tab(String name) async {
+      await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text(name)));
+      await tester.pumpAndSettle();
+    }
+
+    await tab('Sync');
+    expect(find.text('1 record pending'), findsOneWidget);
+    await tester.tap(find.text('Upload now'));
+    await tester.pumpAndSettle();
+    expect(tracker.calls, ['sync']);
+
+    await tab('Settings');
+    expect(find.text('iOS version'), findsOneWidget);
+    await tester.tap(find.text('Record location'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Every 5 seconds'));
+    await tester.pumpAndSettle();
+    expect(tracker.calls, ['sync', 'interval 5']);
+    await tester.tap(find.text('Sign out'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(tracker.calls, hasLength(2));
+
+    await tab('Trips');
+    expect(find.text('My trips'), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.text('Tracking is off'), findsOneWidget);
+
+    await tab('Settings');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Tracking is off'), findsOneWidget, reason: 'the app stays open');
   });
 
   testWidgets('an iPhone engineer is told not to swipe the app away', (tester) async {
