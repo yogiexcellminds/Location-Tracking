@@ -1,5 +1,5 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
-import { RouterLink, RouterLinkActive } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { pagedResource } from '../core/api';
 import { Format, addDays, km } from '../core/format';
 import { Filters, ReportRow } from '../core/models';
@@ -8,6 +8,8 @@ import { FilterBar } from '../shared/filter-bar';
 import { LoadState } from '../shared/load-state';
 import { Pager } from '../shared/pager';
 import { Avatar } from '../shared/avatar';
+import { PageHeader } from '../shared/page-header';
+import { SubTabs } from '../shared/sub-tabs';
 
 const REPORTS = [
   { id: 'daily-distance', label: 'Daily distance' },
@@ -18,28 +20,18 @@ const REPORTS = [
 
 @Component({
   selector: 'app-reports',
-  imports: [Avatar, ExportButtons, FilterBar, LoadState, Pager, RouterLink, RouterLinkActive],
+  imports: [Avatar, ExportButtons, FilterBar, LoadState, PageHeader, Pager, RouterLink, SubTabs],
   template: `
-    <div class="page-head">
-      <h1>Reports</h1>
+    <app-page-header heading="Reports" about="Distances travelled, and how well tracking worked">
       <app-export-buttons [report]="report()" [filters]="sent()" />
-    </div>
-    <nav aria-label="Reports" class="tabs">
-      @for (item of reports; track item.id) {
-        <a
-          [routerLink]="['/reports', item.id]"
-          routerLinkActive="active"
-          ariaCurrentWhenActive="page"
-          >{{ item.label }}</a
-        >
-      }
-    </nav>
+    </app-page-header>
+    <app-sub-tabs label="Reports" base="/reports" [tabs]="reports" />
     <app-filter-bar
       [(filters)]="filters"
       [fields]="monthly() ? ['month', 'region', 'engineer'] : ['dates', 'region', 'engineer']"
     />
     @if (health()) {
-      <p class="hint">
+      <p class="info">
         Success rate is the share of expected location intervals that delivered a usable point.
         Battery used is the whole phone's consumption while tracking, not this app's alone.
       </p>
@@ -108,7 +100,9 @@ const REPORTS = [
                     }
                     <td class="number">{{ km(row.distance_m) }}</td>
                     <td class="bar-column" aria-hidden="true">
-                      <div class="bar" [style.width.%]="share(row.distance_m)"></div>
+                      <span class="meter"
+                        ><span [style.width.%]="share(row.distance_m)"></span
+                      ></span>
                     </td>
                   }
                 </tr>
@@ -132,21 +126,13 @@ const REPORTS = [
     }
   `,
   styles: `
-    .hint {
-      margin: 0 0 1rem;
-      max-width: 48rem;
-      color: var(--muted);
-    }
     .bar-column {
       width: 40%;
       min-width: 8rem;
       vertical-align: middle;
     }
-    .bar {
-      height: 0.75rem;
-      min-width: 1px;
-      background: var(--bar);
-      border-radius: 0 4px 4px 0;
+    .meter {
+      height: 0.7rem;
     }
   `,
 })

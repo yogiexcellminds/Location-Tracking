@@ -1,0 +1,128 @@
+<section class="picture" aria-label="Example of a day's route">
+  <div class="map">
+    <img src="sign-in-map.svg" alt="" />
+    <svg viewBox="0 0 600 1000" aria-hidden="true">
+      <path
+        d="M264 240 258 296 300 316 280 372 262 434 205 418 162 450 212 496 236 492 296 536 330 540 372 580 456 690 370 668 300 640 270 646 198 750"
+      />
+    </svg>
+    @for (item of stops; track item.id) {
+      <button
+        type="button"
+        class="stop"
+        [class.chosen]="item === stop()"
+        [style.left.%]="item.x"
+        [style.top.%]="item.y"
+        [attr.aria-label]="'Example stop ' + item.id + ', ' + item.title"
+        [attr.aria-pressed]="item === stop()"
+        (click)="stop.set(item === stop() ? null : item)"
+      >
+        <span
+          ><b>{{ item.id }}</b></span
+        >
+      </button>
+    }
+  </div>
+  <app-brand />
+  <div class="words">
+    <h2>
+      <span>Track.<br />Optimize.</span><br />Excel.
+    </h2>
+    <p>Real-time sales representative location tracking and route insights.</p>
+  </div>
+  <p class="example" aria-live="polite">
+    @if (stop(); as stop) {
+      <strong>{{ stop.title }}</strong> {{ stop.text }}
+      <small>Example, not a real route</small>
+    }
+  </p>
+</section>
+
+<section class="panel" aria-label="Sign in">
+  <p class="support">
+    Need help?
+    <button type="button" class="quiet" (click)="help.set('support')">Contact Support</button>
+  </p>
+  <div class="card">
+    <app-brand class="small" />
+    <h1>Sign in</h1>
+    <p class="about">Access your sales route and location tracking dashboard</p>
+    <form (submit)="submit($event, username.value, password.value, keep.checked)">
+      @if (error() || expired()) {
+        <p class="error" role="alert">
+          {{ error() || 'Your session has ended. Please sign in again.' }}
+        </p>
+      }
+      <div class="field">
+        <label for="username">Username</label>
+        <app-icon name="user" />
+        <input
+          #username
+          id="username"
+          name="username"
+          placeholder="Enter your username"
+          autocomplete="username"
+          autocapitalize="none"
+          required
+        />
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <button type="button" class="quiet" (click)="help.set('password')">Forgot password?</button>
+        <app-icon name="lock" />
+        <input
+          #password
+          id="password"
+          name="password"
+          placeholder="Enter your password"
+          [type]="visible() ? 'text' : 'password'"
+          autocomplete="current-password"
+          required
+        />
+        <button
+          type="button"
+          class="quiet eye"
+          [attr.aria-label]="visible() ? 'Hide password' : 'Show password'"
+          (click)="visible.set(!visible())"
+        >
+          <app-icon [name]="visible() ? 'eyeOff' : 'eye'" />
+        </button>
+      </div>
+      <label class="check"><input #keep type="checkbox" name="keep" /> Keep me signed in</label>
+      <button class="primary" [disabled]="busy()">
+        {{ busy() ? 'Signing in…' : 'Sign In' }}<app-icon name="arrow" />
+      </button>
+    </form>
+    <p class="policy">
+      For managers and administrators. Signing in here does not track you: locations are recorded
+      only between Start tracking and Stop tracking in the phone app.
+    </p>
+  </div>
+</section>
+
+@if (help(); as topic) {
+  <app-dialog
+    [heading]="topic === 'password' ? 'Forgot your password?' : 'Contact support'"
+    (closed)="help.set(null)"
+  >
+    <div class="form">
+      @if (topic === 'password') {
+        <p>
+          Ask your Track Sales administrator for a new one. They set it under Admin, Users, Edit.
+        </p>
+        <p class="hint">Passwords are not sent by email, and nobody can look up your old one.</p>
+      } @else {
+        <p>
+          Your company's Track Sales administrator can add accounts, set new passwords and change
+          which regions you see.
+        </p>
+        <p class="hint">
+          Tell them your username and the message on the screen, never your password.
+        </p>
+      }
+      <div class="actions">
+        <button type="button" class="primary" (click)="help.set(null)">Close</button>
+      </div>
+    </div>
+  </app-dialog>
+}

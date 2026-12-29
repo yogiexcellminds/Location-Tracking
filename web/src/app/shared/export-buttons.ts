@@ -3,10 +3,12 @@ import { Component, inject, input, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { errorMessage, toParams } from '../core/api';
 import { Filters } from '../core/models';
+import { Icon } from './icon';
 
 /** Downloads the rows of the current selection, all pages of them. */
 @Component({
   selector: 'app-export-buttons',
+  imports: [Icon],
   template: `
     <span id="export-label">{{ busy() ? 'Preparing file…' : 'Export' }}</span>
     @for (format of formats; track format.id) {
@@ -16,7 +18,7 @@ import { Filters } from '../core/models';
         aria-describedby="export-label"
         (click)="download(format.id)"
       >
-        {{ format.label }}
+        <app-icon name="download" />{{ format.label }}
       </button>
     }
     @if (error()) {

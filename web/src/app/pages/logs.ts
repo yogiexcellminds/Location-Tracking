@@ -8,15 +8,15 @@ import { FilterBar } from '../shared/filter-bar';
 import { LoadState } from '../shared/load-state';
 import { Pager } from '../shared/pager';
 import { Avatar } from '../shared/avatar';
+import { PageHeader } from '../shared/page-header';
 
 @Component({
   selector: 'app-logs',
-  imports: [Avatar, ExportButtons, FilterBar, LoadState, Pager],
+  imports: [Avatar, ExportButtons, FilterBar, LoadState, PageHeader, Pager],
   template: `
-    <div class="page-head">
-      <h1>Logs</h1>
+    <app-page-header heading="Logs" about="What happened on the phones and in the app">
       <app-export-buttons report="logs" [filters]="filters()" />
-    </div>
+    </app-page-header>
     <app-filter-bar [(filters)]="filters" [fields]="['dates', 'region', 'engineer']">
       <label
         >Type
@@ -80,9 +80,29 @@ import { Avatar } from '../shared/avatar';
                         >{{ row.severity }}</span
                       >
                     }
-                    {{ row.message }}
-                    @for (item of details(row); track item[0]) {
-                      <span class="sub">{{ item[0] }}: {{ item[1] }}</span>
+                    @if (row.kind === 'APPLICATION' && trace(row); as trace) {
+                      <details>
+                        <summary>
+                          <code
+                            >{{
+                              trace
+                                .split(
+                                  '
+'
+                                )[0]
+                                .slice(0, 90)
+                            }}…</code
+                          >
+                          <span class="more">Show full trace</span>
+                          <span class="less">Hide</span>
+                        </summary>
+                        <pre>{{ trace }}</pre>
+                      </details>
+                    } @else {
+                      {{ row.message }}
+                      @for (item of details(row); track item[0]) {
+                        <span class="sub">{{ item[0] }}: {{ item[1] }}</span>
+                      }
                     }
                   </td>
                   <td>{{ row.device }}</td>
@@ -99,8 +119,40 @@ import { Avatar } from '../shared/avatar';
   `,
   styles: `
     .details {
+      min-width: 20rem;
       max-width: 32rem;
       overflow-wrap: anywhere;
+    }
+    details {
+      margin-top: 0.4rem;
+      padding: 0.5rem 0.75rem;
+      background: #fff1f2;
+      border: 1px solid #fecdd3;
+      border-radius: var(--radius-small);
+    }
+    summary {
+      cursor: pointer;
+    }
+    code,
+    pre {
+      font-size: 0.8rem;
+    }
+    pre {
+      max-height: 18rem;
+      margin: 0.5rem 0 0;
+      overflow: auto;
+      white-space: pre-wrap;
+    }
+    .more,
+    .less {
+      display: block;
+      font-size: 0.8rem;
+      color: var(--accent);
+    }
+    details[open] code,
+    details[open] .more,
+    details:not([open]) .less {
+      display: none;
     }
   `,
 })
@@ -119,6 +171,13 @@ export class Logs {
 
   protected set(change: Filters): void {
     this.filters.update((filters) => ({ ...filters, ...change }));
+  }
+
+  /** The whole text of an app error, if it is too long to read inside the table. */
+  protected trace(row: LogRow): string | null {
+    const more = this.details(row).map(([key, value]) => `${key}: ${value}`);
+    const text = [row.message, ...more].filter(Boolean).join('\n');
+    return text.length > 90 || text.includes('\n') ? text : null;
   }
 
   protected details(row: LogRow): [string, string][] {

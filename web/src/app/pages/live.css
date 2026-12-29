@@ -1,20 +1,17 @@
-.layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 20rem;
-  gap: 1rem;
-}
 section,
-aside {
+.card {
+  margin-bottom: 1.25rem;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: var(--radius);
+  box-shadow: var(--shadow);
   overflow: hidden;
 }
 app-live-map {
-  height: min(68vh, 48rem);
+  height: clamp(20rem, 58vh, 46rem);
 }
 .error {
-  margin-bottom: 1rem;
+  margin-bottom: 1.25rem;
 }
 ul {
   list-style: none;
@@ -25,7 +22,7 @@ ul {
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem 1.25rem;
-  padding: 0.75rem;
+  padding: 0.75rem 1rem;
   font-size: 0.85rem;
   color: var(--muted);
 }
@@ -34,79 +31,86 @@ ul {
   align-items: center;
   gap: 0.4rem;
 }
-aside {
-  display: flex;
-  flex-direction: column;
-}
 .card {
   position: relative;
-  padding: 1rem;
-  border-bottom: 1px solid var(--line);
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  padding: 1.1rem;
+  scroll-margin: 5rem;
 }
-.card button {
-  position: absolute;
-  top: 0.6rem;
-  right: 0.4rem;
+.card app-avatar {
+  grid-row: span 2;
 }
 .card h2 {
-  margin-right: 4rem;
+  align-self: end;
+  margin: 0 5rem 0 0;
+  font-size: 1.1rem;
 }
-dl {
+.card .badge {
+  justify-self: start;
+  align-self: start;
+}
+.card > button {
+  position: absolute;
+  top: 0.8rem;
+  right: 0.8rem;
+}
+.card dl,
+.card .hint,
+.card > a {
+  grid-column: 1 / -1;
+}
+.card dl {
   display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 0.25rem;
-  margin: 0.75rem 0;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.75rem 1.25rem;
+  margin: 0.75rem 0 0.5rem;
 }
-dt {
+.card dt {
+  font-size: 0.8rem;
   color: var(--muted);
 }
-dd {
+.card dd {
   margin: 0;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.card .hint {
+  margin: 0;
 }
 .people {
-  flex: 1 1 0;
-  min-height: 12rem;
-  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(17rem, 100%), 1fr));
+  gap: 0.75rem;
 }
 .people button {
   display: flex;
   align-items: center;
   gap: 0.7rem;
   width: 100%;
-  padding: 0.5rem 1rem;
+  padding: 0.65rem 0.9rem;
   text-align: left;
-  border: 0;
-  border-bottom: 1px solid var(--line);
-  border-radius: 0;
+  border-color: var(--line);
+  border-radius: var(--radius);
 }
-.people button span:not(.sub) {
+.people button > span {
   flex: 1;
+}
+.people .sub {
+  font-weight: 400;
 }
 .people button .pin {
   width: 22px;
   height: 22px;
   font-size: 11px;
 }
-.card dd {
-  text-align: right;
-  overflow-wrap: anywhere;
-}
 .people button.chosen {
-  background: #e6effa;
+  background: var(--accent-soft);
+  border-color: var(--accent);
 }
-.people button:focus-visible {
-  outline-offset: -2px;
-}
-@media (max-width: 60rem) {
-  .layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  app-live-map {
-    height: 55vh;
-  }
-  .people {
-    flex: none;
-    max-height: 24rem;
-  }
+.people .notice {
+  grid-column: 1 / -1;
 }

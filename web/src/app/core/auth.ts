@@ -6,6 +6,9 @@ import { Me } from './models';
 
 const REFRESH_KEY = 'refresh_token';
 
+/** For this browser tab, or for the browser if the user asked to stay signed in. */
+const storedToken = () => sessionStorage.getItem(REFRESH_KEY) ?? localStorage.getItem(REFRESH_KEY);
+
 /**
  * Built-in sign-in, for development. When an identity provider is chosen, this file, the
  * interceptor and the sign-in page change; the other pages only use `me`.
@@ -25,7 +28,7 @@ export class Auth {
     return me;
   });
 
-  async signIn(username: string, password: string): Promise<void> {
+  async signIn(username: string, password: string, keep = false): Promise<void> {
     const tokens = await firstValueFrom(
       this.http.post<{ access_token: string; refresh_token: string }>('/api/v1/auth/token', {
         username,
@@ -33,8 +36,9 @@ export class Auth {
       }),
     );
     this.accessToken = tokens.access_token;
-    // Kept for this browser tab only, so a reload does not sign the user out.
-    sessionStorage.setItem(REFRESH_KEY, tokens.refresh_token);
+    this.forgetToken();
+    // Without `keep` it is for this browser tab only, so that a reload does not sign the user out.
+    (keep ? localStorage : sessionStorage).setItem(REFRESH_KEY, tokens.refresh_token);
     try {
       await this.loadProfile();
     } catch (error) {
@@ -52,7 +56,7 @@ export class Auth {
   /** True when a user is signed in, restoring the session after a page reload. */
   async restore(): Promise<boolean> {
     if (this.profile()) return true;
-    if (!sessionStorage.getItem(REFRESH_KEY)) return false;
+    if (!storedToken()) return false;
     try {
       await this.loadProfile();
       return true;
@@ -69,7 +73,7 @@ export class Auth {
   refresh(): Promise<string> {
     this.refreshing ??= firstValueFrom(
       this.http.post<{ access_token: string }>('/api/v1/auth/refresh', {
-        refresh_token: sessionStorage.getItem(REFRESH_KEY) ?? '-',
+        refresh_token: storedToken() ?? '-',
       }),
     )
       .then((answer) => (this.accessToken = answer.access_token))
@@ -95,7 +99,7 @@ export class Auth {
   }
 
   private async revoke(): Promise<void> {
-    const refresh_token = sessionStorage.getItem(REFRESH_KEY);
+    const refresh_token = storedToken();
     this.forget();
     if (refresh_token) {
       await firstValueFrom(this.http.post('/api/v1/auth/logout', { refresh_token })).catch(
@@ -106,7 +110,12 @@ export class Auth {
 
   private forget(): void {
     this.accessToken = null;
+    this.forgetToken();
+  }
+
+  private forgetToken(): void {
     sessionStorage.removeItem(REFRESH_KEY);
+    localStorage.removeItem(REFRESH_KEY);
   }
 }
 

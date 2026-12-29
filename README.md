@@ -6,7 +6,7 @@ GPS location tracking for sales and service engineers.
 |---|---|---|
 | `mobile/` | Android app: Flutter screens, Kotlin tracking service | First working version |
 | `backend/` | FastAPI + PostgreSQL/PostGIS API used by the app | First working version |
-| `web/` | Angular portal for managers and administrators: trips, route playback, reports, alerts, logs, exports, administration | First working version |
+| `web/` | Track Sales, the Angular portal for managers and administrators: trips, route playback, reports, alerts, logs, exports, administration | First working version |
 
 ## Run the backend
 
@@ -79,9 +79,9 @@ in `PHOTO_FOLDER`; back them up together with the database. Copy the volume's fi
 docker compose cp api:/srv/photos ./photos-backup
 ```
 
-## Live tracking and insights
+## Live map and insights
 
-The portal's Live tracking page shows the engineers whose tracking is on, and asks for new positions every 3 seconds. A new point is uploaded as soon as
+The portal's Live map page shows the engineers whose tracking is on, and asks for new positions every 3 seconds. A new point is uploaded as soon as
 it is recorded, but how often one is recorded is the interval: with one a minute, a marker moves
 once a minute. Below 20% battery and not charging, uploads are five minutes apart to save the
 battery, so those positions arrive later. A position counts as live for twice the interval plus 30 seconds. After that it is

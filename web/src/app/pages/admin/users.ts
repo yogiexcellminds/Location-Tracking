@@ -1,5 +1,6 @@
 import { HttpClient, httpResource } from '@angular/common/http';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
+import { Router } from '@angular/router';
 import { Auth } from '../../core/auth';
 import { RegionRow, UserRow } from '../../core/models';
 import { Saving } from '../../core/saving';
@@ -255,6 +256,8 @@ type Role = keyof typeof ROLES;
   `,
 })
 export class Users {
+  /** Set by the button on the engineers page. */
+  readonly add = input<string>();
   protected readonly label = ROLES;
   protected readonly roles = Object.entries(ROLES).map(([code, label]) => ({ code, label }));
   protected readonly search = signal('');
@@ -288,6 +291,17 @@ export class Users {
   private readonly auth = inject(Auth);
   protected readonly me = this.auth.me;
   private readonly http = inject(HttpClient);
+  private readonly router = inject(Router);
+
+  constructor() {
+    const opened = effect(() => {
+      if (!this.add() || !this.regions.hasValue()) return;
+      opened.destroy();
+      untracked(() => this.open(null));
+      // Otherwise the form would open again when the page is reloaded.
+      void this.router.navigate([], { replaceUrl: true });
+    });
+  }
 
   protected where(user: UserRow): string {
     if (user.role === 'ADMIN') return 'Everything';

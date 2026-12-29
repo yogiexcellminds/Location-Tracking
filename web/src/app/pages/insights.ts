@@ -1,5 +1,5 @@
 import { Component, computed, inject, input, signal } from '@angular/core';
-import { RouterLink, RouterLinkActive } from '@angular/router';
+import { RouterLink } from '@angular/router';
 import { pagedResource } from '../core/api';
 import { Format, addDays, duration, km } from '../core/format';
 import { ActivityRow, Filters, Period } from '../core/models';
@@ -8,6 +8,8 @@ import { FilterBar } from '../shared/filter-bar';
 import { LoadState } from '../shared/load-state';
 import { Pager } from '../shared/pager';
 import { Avatar } from '../shared/avatar';
+import { PageHeader } from '../shared/page-header';
+import { SubTabs } from '../shared/sub-tabs';
 
 const REPORTS = [
   { id: 'daily-activity', label: 'Each day' },
@@ -22,22 +24,15 @@ const PERIODS: { id: Period; label: string }[] = [
 
 @Component({
   selector: 'app-insights',
-  imports: [Avatar, ExportButtons, FilterBar, LoadState, Pager, RouterLink, RouterLinkActive],
+  imports: [Avatar, ExportButtons, FilterBar, LoadState, PageHeader, Pager, RouterLink, SubTabs],
   template: `
-    <div class="page-head">
-      <h1>Insights</h1>
+    <app-page-header
+      heading="Insights"
+      about="What the days looked like, by engineer and by region"
+    >
       <app-export-buttons [report]="report()" [filters]="sent()" />
-    </div>
-    <nav aria-label="Insights" class="tabs">
-      @for (item of reports; track item.id) {
-        <a
-          [routerLink]="['/insights', item.id]"
-          routerLinkActive="active"
-          ariaCurrentWhenActive="page"
-          >{{ item.label }}</a
-        >
-      }
-    </nav>
+    </app-page-header>
+    <app-sub-tabs label="Insights" base="/insights" [tabs]="reports" />
     <app-filter-bar [(filters)]="filters" [fields]="['dates', 'region', 'engineer']">
       @if (!daily()) {
         <label
@@ -50,7 +45,7 @@ const PERIODS: { id: Period; label: string }[] = [
         </label>
       }
     </app-filter-bar>
-    <p class="hint">
+    <p class="info">
       These figures come from phone locations. They are indicators, not proof that a customer was
       visited. Halts shorter than the shortest stop count as travel.
       @if (!daily() && period() !== 'day') {
@@ -118,12 +113,14 @@ const PERIODS: { id: Period; label: string }[] = [
                   }
                   <td class="number">{{ km(row.distance_m) }}</td>
                   <td class="number">{{ time(row.travel_seconds) }}</td>
-                  <td class="number">{{ time(row.stopped_seconds) }}</td>
                   <td class="number">
-                    {{ row.stop_count ?? '–' }}
+                    {{ time(row.stopped_seconds) }}
                     @if (daily() && row.stop_count) {
                       <span class="sub">longest {{ time(row.longest_stop_seconds) }}</span>
                     }
+                  </td>
+                  <td class="number">
+                    {{ row.stop_count ?? '–' }}
                   </td>
                   <td class="number">
                     {{ row.gap_count ?? '–' }}
@@ -151,10 +148,6 @@ const PERIODS: { id: Period; label: string }[] = [
     }
   `,
   styles: `
-    .hint {
-      margin: 0 0 1rem;
-      max-width: 48rem;
-    }
     .badge {
       margin: 0 0.3rem 0.2rem 0;
     }
