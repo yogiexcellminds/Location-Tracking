@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../theme.dart';
 import '../tracking/tracker_platform.dart';
 import '../tracking/tracker_status.dart';
 import '../tracking/trip.dart';
@@ -105,9 +106,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Widget build(BuildContext context) {
     final status = widget.status;
     final mode = status.sessionActive ? status.travelMode : _picked ?? status.travelMode;
+    final tones = Tones.of(context);
     final items = setupItems(status.health, iphone: status.iphone);
     return Scaffold(
       appBar: AppBar(
+        centerTitle: false,
+        toolbarHeight: 68,
+        titleSpacing: 4,
+        leadingWidth: 60,
         leading: IconButton(
           tooltip: 'Profile',
           onPressed: () => Navigator.push(
@@ -120,7 +126,27 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             photoId: status.currentPhotoId,
           ),
         ),
-        title: Text(status.displayName ?? 'Field Tracker'),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(status.displayName ?? appName, overflow: TextOverflow.ellipsis),
+            if (status.employeeCode case final code?) ...[
+              const SizedBox(height: 4),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(99),
+                ),
+                child: Text(
+                  code,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+                ),
+              ),
+            ],
+          ],
+        ),
         actions: [
           IconButton(
             tooltip: 'Sign out',
@@ -140,12 +166,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           padding: const EdgeInsets.all(16),
           children: [
             if (status.signInRequired)
-              const _Warning(
+              Notice(
+                Icons.error_outline,
+                tone: tones.bad,
                 'Your sign-in has expired. Your route is still being saved on this phone. '
                 'Sign out and sign in again to upload it.',
               ),
             if (status.storageFailed)
-              const _Warning(
+              Notice(
+                Icons.error_outline,
+                tone: tones.bad,
                 'This phone\'s storage is full, so your route is not being saved. Free some space.',
               ),
             _TrackingCard(
@@ -154,7 +184,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               onPickMode: _busy ? null : (mode) => setState(() => _picked = mode),
               onStart: _busy || !status.health.canTrack || mode == null
                   ? null
-                  : () => _run((tracker) => tracker.startTracking(mode)),
+                  : () => _confirm(
+                      'Start tracking',
+                      'Travelling by: ${mode.label}\n'
+                          'Records location: ${intervalText(status.nextIntervalSeconds)}\n\n'
+                          'Your managers can see your location live until you stop.',
+                      (tracker) => tracker.startTracking(mode),
+                    ),
               onStop: _busy
                   ? null
                   : () => _confirm(
@@ -167,8 +203,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ),
             Card(
               child: ListTile(
-                leading: const Icon(Icons.route),
-                title: const Text('My trips'),
+                minTileHeight: 64,
+                leading: RoundIcon(Icons.route, tone: tones.cyan, size: 40),
+                title: const Text('My trips', style: TextStyle(fontWeight: FontWeight.w600)),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => Navigator.push(
                   context,
@@ -238,23 +275,6 @@ class _IntervalDialog extends StatelessWidget {
   }
 }
 
-class _Warning extends StatelessWidget {
-  const _Warning(this.text);
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    return Card(
-      color: colors.errorContainer,
-      child: ListTile(
-        leading: Icon(Icons.error_outline, color: colors.onErrorContainer),
-        title: Text(text, style: TextStyle(color: colors.onErrorContainer)),
-      ),
-    );
-  }
-}
-
 class _TrackingCard extends StatelessWidget {
   const _TrackingCard({
     required this.status,
@@ -277,37 +297,39 @@ class _TrackingCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final (icon, title, text, color) = switch (status.stateAt(DateTime.now())) {
+    final tones = Tones.of(context);
+    // Cyan is only readable on navy.
+    const on = (strong: Brand.cyan, soft: Brand.navySoft);
+    final (icon, title, text, tone) = switch (status.stateAt(DateTime.now())) {
       TrackingState.tracking => (
         Icons.my_location,
-        'Tracking is on',
+        'Tracking is active',
         'Your route is being recorded. Your managers can see your location live.',
-        colors.primary,
+        on,
       ),
       TrackingState.offlineTracking => (
         Icons.cloud_off,
-        'Tracking is on, offline',
+        'Tracking is active, offline',
         'Your route is saved on this phone and uploads when you are online.',
-        colors.primary,
+        on,
       ),
       TrackingState.interrupted => (
         Icons.warning_amber,
         'Tracking is interrupted',
         'No location is being received. Check the settings below, and move into the open.',
-        colors.error,
+        tones.bad,
       ),
       TrackingState.notConfigured => (
         Icons.settings,
         'Setup needed',
         'Finish the steps below to start tracking.',
-        colors.error,
+        tones.warn,
       ),
       TrackingState.syncPending || TrackingState.ready => (
         Icons.location_off,
         'Tracking is off',
         'Your location is not being recorded.',
-        colors.onSurfaceVariant,
+        tones.off,
       ),
     };
     return Card(
@@ -315,11 +337,18 @@ class _TrackingCard extends StatelessWidget {
         padding: const EdgeInsets.all(20),
         child: Column(
           children: [
-            Icon(icon, size: 48, color: color),
+            _Pulse(
+              active: tone == on,
+              child: RoundIcon(icon, tone: tone, size: 72),
+            ),
             const SizedBox(height: 12),
             Text(title, style: theme.textTheme.headlineSmall, textAlign: TextAlign.center),
             const SizedBox(height: 4),
-            Text(text, textAlign: TextAlign.center),
+            Text(
+              text,
+              textAlign: TextAlign.center,
+              style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+            ),
             if (status.iphone && status.sessionActive) ...[
               const SizedBox(height: 4),
               const Text(
@@ -390,6 +419,10 @@ class _TrackingCard extends StatelessWidget {
               SizedBox(
                 width: double.infinity,
                 child: FilledButton.tonalIcon(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: tones.cyan.soft,
+                    foregroundColor: tones.cyan.strong,
+                  ),
                   icon: const Icon(Icons.add_a_photo_outlined),
                   label: const Text('Trip name and photos'),
                   onPressed: onOpenTrip,
@@ -408,6 +441,67 @@ class _TrackingCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Rings that spread a few times when tracking is shown to be on, and then rest: moving for as long
+/// as the screen is open would use battery.
+class _Pulse extends StatefulWidget {
+  const _Pulse({required this.active, required this.child});
+
+  final bool active;
+  final Widget child;
+
+  @override
+  State<_Pulse> createState() => _PulseState();
+}
+
+class _PulseState extends State<_Pulse> with SingleTickerProviderStateMixin {
+  late final _rings = AnimationController(vsync: this, duration: const Duration(seconds: 2));
+
+  void _play() {
+    if (widget.active && !MediaQuery.disableAnimationsOf(context)) {
+      _rings.repeat(count: 3);
+    } else {
+      _rings.reset();
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_rings.isAnimating) _play();
+  }
+
+  @override
+  void didUpdateWidget(_Pulse old) {
+    super.didUpdateWidget(old);
+    if (old.active != widget.active) _play();
+  }
+
+  @override
+  void dispose() {
+    _rings.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _rings,
+    builder: (context, child) => DecoratedBox(
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        boxShadow: [
+          if (_rings.isAnimating)
+            BoxShadow(
+              color: Brand.cyan.withValues(alpha: 0.45 * (1 - _rings.value)),
+              spreadRadius: 18 * _rings.value,
+            ),
+        ],
+      ),
+      child: child,
+    ),
+    child: widget.child,
+  );
 }
 
 class _SetupCard extends StatelessWidget {
@@ -465,12 +559,29 @@ class _SyncCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final pending = status.pending;
+    final tones = Tones.of(context);
+    final connection = status.online ? tones.good : tones.warn;
     return Card(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
         child: Column(
           children: [
-            Fact('Connection', status.online ? 'Online' : 'Offline'),
+            Row(
+              children: [
+                const Expanded(
+                  child: Text('Connection', style: TextStyle(fontWeight: FontWeight.w600)),
+                ),
+                Icon(Icons.circle, size: 10, color: connection.strong),
+                const SizedBox(width: 6),
+                Text(
+                  status.online ? 'Online' : 'Offline',
+                  style: TextStyle(color: connection.strong, fontWeight: FontWeight.w600),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            const Divider(),
+            const SizedBox(height: 6),
             Fact('Waiting to upload', pending == 1 ? '1 record' : '$pending records'),
             if (status.extras.isNotEmpty)
               Fact('Names and photos waiting', '${status.extras.length}'),
@@ -507,10 +618,52 @@ class _PhoneCard extends StatelessWidget {
             Fact('Phone', '${phone.manufacturer} ${phone.model}'),
             Fact(status.iphone ? 'iOS version' : 'Android version', phone.androidVersion),
             Fact('App version', phone.appVersion),
-            if (phone.batteryPercent case final battery?) Fact('Battery', '$battery%'),
+            if (phone.batteryPercent case final battery?) _Battery(battery),
           ],
         ),
       ),
     );
   }
 }
+
+class _Battery extends StatelessWidget {
+  const _Battery(this.percent);
+
+  final int percent;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text('Battery', style: TextStyle(color: colors.onSurfaceVariant)),
+          ),
+          SizedBox(
+            width: 88,
+            child: ExcludeSemantics(
+              child: LinearProgressIndicator(
+                value: percent / 100,
+                minHeight: 8,
+                borderRadius: BorderRadius.circular(4),
+                backgroundColor: colors.surfaceContainerHighest,
+                color: batteryColour(percent),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Text('$percent%', style: const TextStyle(fontWeight: FontWeight.w500)),
+        ],
+      ),
+    );
+  }
+}
+
+/// The same limits as on the portal's Engineers page.
+Color batteryColour(int percent) => switch (percent) {
+  >= 50 => const Color(0xFF16A34A),
+  >= 20 => const Color(0xFFD97706),
+  _ => const Color(0xFFDC2626),
+};

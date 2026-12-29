@@ -272,7 +272,7 @@ void main() {
           serverTrip(photos: ['P1']),
         ];
       await openTrip(tester, tracker);
-      expect(find.text('Photos (2 of 10)'), findsOneWidget);
+      expect(find.text('2 of 10'), findsOneWidget);
       expect(find.textContaining('uploads when you are online'), findsOneWidget);
       tracker.report(
         status(extras: const [Extra(ExtraKind.tripPhoto, 'P2', tripId: 'A', progress: 0.4)]),
@@ -282,7 +282,7 @@ void main() {
       expect(find.text('Uploading…'), findsOneWidget);
       tracker.report(status());
       await tester.pumpAndSettle();
-      expect(find.text('Photos (2 of 10)'), findsOneWidget);
+      expect(find.text('2 of 10'), findsOneWidget);
       expect(tracker.calls.where((call) => call == 'trip A').length, 2);
     });
 
@@ -322,7 +322,7 @@ void main() {
       expect(tracker.calls.last, 'delete P2');
       tracker.report(status(extras: const [Extra(ExtraKind.photoDelete, 'P2')]));
       await tester.pumpAndSettle();
-      expect(find.text('Photos (1 of 10)'), findsOneWidget);
+      expect(find.text('1 of 10'), findsOneWidget);
     });
 
     testWidgets('a trip recorded offline is listed at once', (tester) async {
@@ -341,7 +341,8 @@ void main() {
       await tester.tap(find.text('My trips'));
       await tester.pumpAndSettle();
       expect(find.text('Trip, 29 Dec 2026, 10:30 AM'), findsOneWidget);
-      expect(find.text('Distance follows after upload, 10 min'), findsOneWidget);
+      expect(find.text('Distance follows after upload'), findsOneWidget);
+      expect(find.text('10 min'), findsOneWidget);
       expect(find.textContaining('You are offline'), findsOneWidget);
     });
 

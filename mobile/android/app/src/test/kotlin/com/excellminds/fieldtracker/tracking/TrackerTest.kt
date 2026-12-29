@@ -481,6 +481,8 @@ class TrackerTest {
         assertEquals(SyncResult.RETRY, tracker.uploadExtras())
         val id = waiting().single()["id"] as String
 
+        // A real restart ends the threads of the app before it.
+        Thread.getAllStackTraces().keys.filter { it.name == "extras" }.forEach { it.join(10_000) }
         val restarted = newTracker()
         assertTrue(restarted.photo(id, small = true).contentEquals(jpeg))
         api.online = true

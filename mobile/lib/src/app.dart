@@ -3,23 +3,19 @@ import 'package:material_ui/material_ui.dart';
 
 import 'screens/home_screen.dart';
 import 'screens/sign_in_screen.dart';
+import 'theme.dart';
 import 'tracking/tracker_platform.dart';
 
 class FieldTrackerApp extends StatelessWidget {
   const FieldTrackerApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    ThemeData theme(Brightness brightness) => ThemeData(
-      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF0B6E69), brightness: brightness),
-    );
-    return MaterialApp(
-      title: 'Field Tracker',
-      theme: theme(Brightness.light),
-      darkTheme: theme(Brightness.dark),
-      home: const _Root(),
-    );
-  }
+  Widget build(BuildContext context) => MaterialApp(
+    title: appName,
+    theme: appTheme(Brightness.light),
+    darkTheme: appTheme(Brightness.dark),
+    home: const _Root(),
+  );
 }
 
 class _Root extends ConsumerStatefulWidget {

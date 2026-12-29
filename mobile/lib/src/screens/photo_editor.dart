@@ -195,7 +195,7 @@ class _PhotoEditorState extends State<PhotoEditor> {
 
   @override
   Widget build(BuildContext context) => Theme(
-    data: ThemeData.dark(),
+    data: ThemeData(brightness: Brightness.dark, fontFamily: 'Inter'),
     child: Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(

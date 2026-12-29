@@ -1,11 +1,13 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../theme.dart';
 import '../tracking/extra.dart';
 import '../tracking/tracker_platform.dart';
 import '../tracking/trip.dart';
 import 'add_photo.dart';
 import 'avatar.dart';
+import 'fact.dart';
 import 'profile_screen.dart';
 
 /// The photos of a trip as thumbnails, with those still waiting on this phone.
@@ -28,26 +30,18 @@ class TripPhotos extends ConsumerWidget {
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [
-                Expanded(
-                  child: Text(
-                    photos.isEmpty ? 'Photos' : 'Photos (${photos.length} of $maxTripPhotos)',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                ),
-                TextButton.icon(
-                  icon: const Icon(Icons.add_a_photo_outlined),
-                  label: const Text('Add photo'),
-                  onPressed: photos.length >= maxTripPhotos
-                      ? null
-                      : () => addPhoto(context, ref, tripId: tripId),
+                Expanded(child: Text('Photos', style: Theme.of(context).textTheme.titleMedium)),
+                Pill(
+                  photos.isEmpty ? '0 photos' : '${photos.length} of $maxTripPhotos',
+                  tone: photos.isEmpty ? null : Tones.of(context).cyan,
                 ),
               ],
             ),
-            if (photos.isNotEmpty) const SizedBox(height: 8),
+            const SizedBox(height: 12),
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -67,7 +61,15 @@ class TripPhotos extends ConsumerWidget {
               ],
             ),
             if (sending ?? refused ?? waiting.values.firstOrNull case final extra?)
-              Center(child: ExtraProgress(extra)),
+              ExtraProgress(extra),
+            if (photos.isNotEmpty) const SizedBox(height: 12),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.add_a_photo_outlined),
+              label: const Text('Add photo'),
+              onPressed: photos.length >= maxTripPhotos
+                  ? null
+                  : () => addPhoto(context, ref, tripId: tripId),
+            ),
           ],
         ),
       ),
@@ -206,7 +208,7 @@ class _PhotoScreenState extends ConsumerState<PhotoScreen> {
 
   @override
   Widget build(BuildContext context) => Theme(
-    data: ThemeData.dark(),
+    data: ThemeData(brightness: Brightness.dark, fontFamily: 'Inter'),
     child: Scaffold(
       backgroundColor: Colors.black,
       appBar: AppBar(
