@@ -16,6 +16,7 @@ import { Auth } from '../core/auth';
 import { LiveRow, LiveStatus } from '../core/models';
 import { Photos } from '../core/photos';
 import { avatarColour, initialOf } from './avatar';
+import { Icon } from './icon';
 import { grouped } from './grouping';
 import { escapeHtml } from './route-map';
 
@@ -30,14 +31,18 @@ export const LIVE_LOOK: Record<
   MOVING: { label: 'Moving', tone: 'good', css: 'moving', symbol: '➤' },
   STOPPED: { label: 'Stopped', tone: 'warn', css: 'stopped', symbol: '■' },
   OFFLINE: { label: 'Offline', tone: 'bad', css: 'old', symbol: '?' },
-  NOT_TRACKING: { label: 'Not tracking', tone: '', css: 'old off', symbol: '–' },
+  NOT_TRACKING: { label: 'Not tracking', tone: '', css: 'old', symbol: '–' },
 };
 
 /** Everyone's latest position. Styles of the markers are in styles.css: Leaflet draws them. */
 @Component({
   selector: 'app-live-map',
+  imports: [Icon],
   template: `
     <div #map class="map"></div>
+    <button type="button" (click)="toggleFull()">
+      <app-icon name="expand" /><span class="hidden">Full screen</span>
+    </button>
     @if (noBackground()) {
       <p role="status">The map background could not be loaded. The positions are complete.</p>
     }
@@ -54,9 +59,21 @@ export const LIVE_LOOK: Record<
       background: #e6ebef;
       isolation: isolate;
     }
+    button {
+      position: absolute;
+      top: 5.75rem;
+      right: 10px;
+      display: grid;
+      place-items: center;
+      width: 34px;
+      min-height: 34px;
+      padding: 0;
+      border: 0;
+      box-shadow: 0 1px 4px rgb(15 23 42 / 30%);
+    }
     p {
       position: absolute;
-      left: 3.5rem;
+      left: 0.75rem;
       top: 0.6rem;
       margin: 0;
       padding: 0.3rem 0.6rem;
@@ -80,12 +97,13 @@ export class LiveMap {
   private readonly markers = new Map<string, { marker: L.Marker; look: string }>();
   private readonly photos = inject(Photos);
   private readonly zoom = signal(0);
+  private readonly host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private shown = '';
   private centred: string | null = null;
 
   constructor() {
     afterNextRender(() => {
-      const map = L.map(this.element().nativeElement).setView([22, 79], 5);
+      const map = L.map(this.element().nativeElement, { zoomControl: false }).setView([22, 79], 5);
       map.attributionControl.setPrefix(false);
       L.tileLayer(this.settings.tile_url, {
         maxZoom: MAX_ZOOM,
@@ -94,6 +112,7 @@ export class LiveMap {
         .on('tileerror', () => this.noBackground.set(true))
         .on('tileload', () => this.noBackground.set(false))
         .addTo(map);
+      L.control.zoom({ position: 'topright' }).addTo(map);
       L.control.scale({ imperial: false }).addTo(map);
       map.on('zoomend', () => this.zoom.set(map.getZoom()));
       this.map.set(map);
@@ -127,6 +146,14 @@ export class LiveMap {
       const at = row && position(row)?.[0];
       if (at) map.setView(at, Math.max(map.getZoom(), 14));
     });
+  }
+
+  /** The browser tells Leaflet about the new size itself. */
+  protected toggleFull(): void {
+    const change = document.fullscreenElement
+      ? document.exitFullscreen()
+      : this.host.requestFullscreen();
+    change.catch(() => undefined); // Not allowed here; the map stays as it is.
   }
 
   private draw(map: L.Map, rows: LiveRow[], selected: string | null): void {

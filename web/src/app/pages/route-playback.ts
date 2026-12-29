@@ -7,6 +7,8 @@ import { AlertRow, Page, Route } from '../core/models';
 import { advance, buildTrack, positionAt } from '../core/track';
 import { LoadState } from '../shared/load-state';
 import { Avatar } from '../shared/avatar';
+import { Icon } from '../shared/icon';
+import { PageHeader } from '../shared/page-header';
 import { RouteMap } from '../shared/route-map';
 
 const SPEEDS = [
@@ -17,7 +19,7 @@ const SPEEDS = [
 
 @Component({
   selector: 'app-route-playback',
-  imports: [Avatar, LoadState, RouteMap, RouterLink],
+  imports: [Avatar, Icon, LoadState, PageHeader, RouteMap, RouterLink],
   templateUrl: './route-playback.html',
   styleUrl: './route-playback.css',
 })

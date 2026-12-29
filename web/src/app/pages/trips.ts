@@ -7,14 +7,13 @@ import { FilterBar } from '../shared/filter-bar';
 import { LoadState } from '../shared/load-state';
 import { Pager } from '../shared/pager';
 import { Avatar } from '../shared/avatar';
+import { PageHeader } from '../shared/page-header';
 
 @Component({
   selector: 'app-trips',
-  imports: [Avatar, FilterBar, LoadState, Pager, RouterLink],
+  imports: [Avatar, FilterBar, LoadState, PageHeader, Pager, RouterLink],
   template: `
-    <div class="page-head">
-      <h1>Trips</h1>
-    </div>
+    <app-page-header heading="Trips" about="Every Start and Stop of tracking"> </app-page-header>
     <app-filter-bar [(filters)]="filters" [fields]="['dates', 'region', 'engineer']" />
     <div class="table">
       <app-load-state [from]="list.rows" [empty]="!!page() && !page()!.items.length" />

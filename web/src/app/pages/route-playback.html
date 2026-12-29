@@ -1,6 +1,4 @@
-<div class="page-head">
-  <h1>Route playback</h1>
-</div>
+<app-page-header heading="Route playback" about="Follow an engineer's day or one of its trips" />
 <div class="filters">
   <label
     >Engineer
@@ -42,7 +40,10 @@
 </div>
 
 @if (!engineer()) {
-  <p class="notice">Choose an engineer to see their route.</p>
+  <div class="empty">
+    <app-icon name="trip" />
+    <p>Choose an engineer to see their route.</p>
+  </div>
 } @else {
   @if (person(); as person) {
     <p class="person">

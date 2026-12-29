@@ -133,7 +133,7 @@ describe('live map and insights', () => {
   it('filters by status here and by region on the server', () => {
     const fixture = open([asha, ravi]);
     const root = fixture.nativeElement as HTMLElement;
-    const [region, status] = root.querySelectorAll('select');
+    const [region, , status] = root.querySelectorAll('select');
     status.value = 'OFFLINE';
     status.dispatchEvent(new Event('change'));
     fixture.detectChanges();

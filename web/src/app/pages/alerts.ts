@@ -6,20 +6,21 @@ import { errorMessage, pagedResource } from '../core/api';
 import { Auth } from '../core/auth';
 import { Format } from '../core/format';
 import { AlertRow, Filters } from '../core/models';
+import { OpenAlerts } from '../core/open-alerts';
 import { ExportButtons } from '../shared/export-buttons';
 import { FilterBar } from '../shared/filter-bar';
 import { LoadState } from '../shared/load-state';
 import { Pager } from '../shared/pager';
 import { Avatar } from '../shared/avatar';
+import { PageHeader } from '../shared/page-header';
 
 @Component({
   selector: 'app-alerts',
-  imports: [Avatar, ExportButtons, FilterBar, LoadState, Pager, RouterLink],
+  imports: [Avatar, ExportButtons, FilterBar, LoadState, PageHeader, Pager, RouterLink],
   template: `
-    <div class="page-head">
-      <h1>Alerts</h1>
+    <app-page-header heading="Alerts" about="What may have interrupted tracking">
       <app-export-buttons report="alerts" [filters]="filters()" />
-    </div>
+    </app-page-header>
     <app-filter-bar [(filters)]="filters" [fields]="['dates', 'region', 'engineer']">
       <label
         >Status
@@ -142,6 +143,7 @@ export class Alerts {
   protected readonly saving = signal<ReadonlySet<string>>(new Set());
   protected readonly error = signal('');
   private readonly http = inject(HttpClient);
+  private readonly open = inject(OpenAlerts);
 
   protected set(change: Filters): void {
     this.filters.update((filters) => ({ ...filters, ...change }));
@@ -156,6 +158,7 @@ export class Alerts {
           status: 'ACKNOWLEDGED',
         }),
       );
+      this.open.refresh();
       // The row stays in place, showing who acknowledged it, until the list is next loaded.
       this.list.rows.update(
         (page) =>

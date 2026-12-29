@@ -17,7 +17,7 @@ import { Format } from '../core/format';
 import { RoadRoute } from '../core/models';
 import { Position, TimedPoint, Track } from '../core/track';
 
-const ROUTE = '#1b64be';
+const ROUTE = '#2563eb';
 const GAP = '#5a6775';
 const LOW_CONFIDENCE = '#c25a00';
 const REJECTED = '#a9211f';

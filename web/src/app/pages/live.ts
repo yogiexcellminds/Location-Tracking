@@ -1,5 +1,15 @@
 import { HttpClient } from '@angular/common/http';
-import { Component, DestroyRef, computed, effect, inject, signal, untracked } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  ElementRef,
+  computed,
+  effect,
+  inject,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { errorMessage, toParams } from '../core/api';
@@ -8,6 +18,7 @@ import { Photos } from '../core/photos';
 import { Filters, LiveRow, LiveStatus } from '../core/models';
 import { Avatar } from '../shared/avatar';
 import { FilterBar } from '../shared/filter-bar';
+import { PageHeader } from '../shared/page-header';
 import { LIVE_LOOK, LiveMap } from '../shared/live-map';
 
 const REFRESH_MS = 3_000;
@@ -18,7 +29,7 @@ const STATUSES: LiveStatus[] = ['MOVING', 'STOPPED', 'OFFLINE'];
 
 @Component({
   selector: 'app-live',
-  imports: [Avatar, FilterBar, LiveMap, RouterLink],
+  imports: [Avatar, FilterBar, LiveMap, PageHeader, RouterLink],
   templateUrl: './live.html',
   styleUrl: './live.css',
 })
@@ -34,12 +45,14 @@ export class Live {
   /** The answer, and when it came by this browser's clock. */
   private readonly answer = signal<{ items: LiveRow[]; at: number } | null>(null);
   private readonly clock = signal(Date.now());
+  private readonly card = viewChild<ElementRef<HTMLElement>>('card');
   private readonly http = inject(HttpClient);
   private readonly photos = inject(Photos);
   private request?: Subscription;
   private timer?: ReturnType<typeof setTimeout>;
 
   protected readonly loaded = computed(() => this.answer() !== null);
+  protected readonly updated = computed(() => this.answer()?.at);
   protected readonly outdated = computed(() => {
     const answer = this.answer();
     return !!answer && this.clock() - answer.at > OUTDATED_MS;
@@ -83,6 +96,10 @@ export class Live {
         this.load();
       });
     });
+    effect(() => {
+      // The details are below the map, where they may be out of sight.
+      if (this.selectedId()) this.card()?.nativeElement.scrollIntoView?.({ block: 'nearest' });
+    });
     const tick = setInterval(() => this.clock.set(Date.now()), 1_000);
     const visible = () => {
       if (!document.hidden) this.load();
@@ -94,6 +111,12 @@ export class Live {
       this.request?.unsubscribe();
       document.removeEventListener('visibilitychange', visible);
     });
+  }
+
+  protected clear(): void {
+    this.filters.set({});
+    this.status.set('');
+    this.search.set('');
   }
 
   protected load(): void {
