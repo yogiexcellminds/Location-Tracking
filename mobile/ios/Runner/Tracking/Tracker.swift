@@ -42,6 +42,7 @@ final class Tracker {
   }
 
   static let travelModes = ["WALKING", "RUNNING", "DRIVING"]
+  private static let heartbeatSeconds: TimeInterval = 299
   private static let maintenanceSeconds = 60.0
   private static let interruptionSeconds = 180.0
 
@@ -65,6 +66,7 @@ final class Tracker {
   private var timer: Timer?
   private var nextMaintenance = Date.distantPast
   private var nextUpload = Date.distantPast
+  private var nextHeartbeat = Date.distantPast
   private var failures = 0
   private var uploading = false
   private let network = NWPathMonitor()
@@ -252,6 +254,8 @@ final class Tracker {
     guard let session else { return }
     if Self.isDue(location, session: session, last: store.value("last_point_at")) {
       record(location, session)
+      // Managers follow the trip live. After a failure, or to save battery, this waits.
+      if Date() >= nextUpload { upload() }
     }
     maintain()
   }
@@ -429,17 +433,27 @@ final class Tracker {
     uploading = false
     let result = await engine.sync()
     signInRequired = result == .signInRequired && api.account != nil
-    if result == .done { await engine.heartbeat() }
     failures = result == .done ? 0 : failures + 1
-    nextUpload = Date(timeIntervalSinceNow: Self.uploadDelay(failures))
+    let saving = Self.isSavingBattery(percent: Phone.batteryPercent, charging: Phone.isCharging)
+    nextUpload = Date(timeIntervalSinceNow: Self.uploadDelay(failures, savingBattery: saving))
+    if result == .done && Date() >= nextHeartbeat {
+      nextHeartbeat = Date(timeIntervalSinceNow: Self.heartbeatSeconds)
+      await engine.heartbeat()
+    }
     if session == nil && result == .retry { UploadLater.schedule() }
     onChange()
     if token != .invalid { UIApplication.shared.endBackgroundTask(token) }
   }
 
-  /// Five minutes normally; after failures, exponential backoff with jitter.
-  static func uploadDelay(_ failures: Int) -> TimeInterval {
-    if failures == 0 { return 300 }
+  static func isSavingBattery(percent: Int?, charging: Bool) -> Bool {
+    guard let percent else { return false }
+    return percent < 20 && !charging
+  }
+
+  /// Normally each location is sent as it is recorded, and with little battery left every five
+  /// minutes. After failures, exponential backoff with jitter.
+  static func uploadDelay(_ failures: Int, savingBattery: Bool) -> TimeInterval {
+    if failures == 0 { return savingBattery ? 300 : 0 }
     let limit = min(1800, 30 * pow(2, Double(min(failures - 1, 10))))
     return limit / 2 + .random(in: 0..<limit / 2)
   }

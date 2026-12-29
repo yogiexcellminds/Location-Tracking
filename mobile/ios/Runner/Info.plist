@@ -33,9 +33,9 @@
 		<string>com.excellminds.fieldtracker.upload</string>
 	</array>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>Between Start and Stop, your route is recorded and shared with your organisation, also while the phone is locked or you use another app. "Always" lets recording continue if iOS closes the app.</string>
+	<string>Between Start and Stop, your route is recorded and your organisation can see your location live, also while the phone is locked or you use another app. "Always" lets recording continue if iOS closes the app.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Between Start and Stop, your route is recorded and shared with your organisation.</string>
+	<string>Between Start and Stop, your route is recorded and your organisation can see your location live.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>location</string>

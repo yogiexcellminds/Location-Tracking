@@ -4,8 +4,8 @@ import uuid
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import ForeignKey, text
-from sqlalchemy.dialects.postgresql import JSONB, TIMESTAMP
+from sqlalchemy import BigInteger, ForeignKey, text
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TIMESTAMP
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -107,6 +107,8 @@ class TrackingSession(Base):
     interval_seconds: Mapped[int]
     travel_mode: Mapped[str | None]
     status: Mapped[str] = mapped_column(default="ACTIVE")
+    # Written and read by services/summaries.py only.
+    assessed: Mapped[dict[str, Any] | None]
 
 
 class GpsPoint(Base):
@@ -245,6 +247,52 @@ class DailySummary(Base):
     successful_intervals: Mapped[int]
     algorithm_version: Mapped[str]
     updated_at: Mapped[datetime] = mapped_column(server_default=NOW)
+
+
+class DailyActivity(Base):
+    """What an engineer's day looked like. Distance and coverage are in DailySummary."""
+
+    __tablename__ = "daily_activity"
+    engineer_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("engineers.engineer_id"), primary_key=True
+    )
+    activity_date: Mapped[date] = mapped_column(primary_key=True)
+    started_at: Mapped[datetime | None]
+    ended_at: Mapped[datetime | None]
+    travel_seconds: Mapped[int]
+    stopped_seconds: Mapped[int]
+    stop_count: Mapped[int]
+    longest_stop_seconds: Mapped[int]
+    gap_count: Mapped[int]
+    gap_seconds: Mapped[int]
+    repeated_trips: Mapped[int]
+    source_updated_at: Mapped[datetime]
+    rules: Mapped[str]
+
+
+class Stop(Base):
+    __tablename__ = "stops"
+    stop_id: Mapped[int] = mapped_column(primary_key=True)
+    engineer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("engineers.engineer_id"))
+    session_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tracking_sessions.session_id"))
+    activity_date: Mapped[date]
+    started_at: Mapped[datetime]
+    ended_at: Mapped[datetime]
+    latitude: Mapped[float]
+    longitude: Mapped[float]
+
+
+class TripPath(Base):
+    __tablename__ = "trip_paths"
+    session_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("tracking_sessions.session_id"), primary_key=True
+    )
+    engineer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("engineers.engineer_id"))
+    started_at: Mapped[datetime]
+    cells: Mapped[list[int]] = mapped_column(ARRAY(BigInteger))
+    repeats_session_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("tracking_sessions.session_id")
+    )
 
 
 class AppConfiguration(Base):

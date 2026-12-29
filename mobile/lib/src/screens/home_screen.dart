@@ -247,7 +247,7 @@ class _TrackingCard extends StatelessWidget {
       TrackingState.tracking => (
         Icons.my_location,
         'Tracking is on',
-        'Your route is being recorded.',
+        'Your route is being recorded. Your managers can see your location live.',
         colors.primary,
       ),
       TrackingState.offlineTracking => (

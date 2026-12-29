@@ -67,5 +67,9 @@ Emulators and unit tests cannot show how manufacturers treat background apps. Te
 full day, a phone restart and the "background settings" button on Samsung, Vivo, Oppo, Xiaomi and
 OnePlus phones. The manufacturer screens are undocumented and differ between versions.
 
+Measure battery use as well: a full day at the interval you plan to use, once with this version and
+once with 0.4.0, which uploaded every five minutes. The portal shows it under Reports > Tracking
+health.
+
 If the app is published on Google Play, the background location permission and the battery
 optimisation exemption both need a declaration and Google's approval.

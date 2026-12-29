@@ -29,6 +29,12 @@ class TrackingPolicy(BaseModel):
     gap_threshold_seconds: int = Field(default=900, ge=60, le=86_400)
     heartbeat_timeout_seconds: int = Field(default=1200, ge=300, le=86_400)
     max_future_skew_seconds: int = Field(default=300, ge=0, le=86_400)
+    # Activity insights. A stop is staying within the radius for at least the time.
+    stop_radius_m: float = Field(default=100, ge=30, le=1000)
+    stop_seconds: int = Field(default=600, ge=120, le=14_400)
+    long_stop_seconds: int = Field(default=3600, ge=300, le=86_400)
+    low_coverage_percent: int = Field(default=80, ge=1, le=100)
+    repeated_route_percent: int = Field(default=80, ge=50, le=100)
 
     @model_validator(mode="after")
     def gap_longer_than_interval(self) -> Self:

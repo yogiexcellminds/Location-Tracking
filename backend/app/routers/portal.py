@@ -15,7 +15,7 @@ from app.errors import ApiError
 from app.models import AuditLog, Engineer, Region, TrackingAlert, TrackingSession, User
 from app.security import is_admin, require_portal_user
 from app.services import alerts as alert_rules
-from app.services import exports, policy, reports, routes, scope
+from app.services import exports, live, policy, reports, routes, scope
 from app.services.days import today
 
 router = APIRouter(tags=["portal"])
@@ -38,6 +38,7 @@ Offset = Annotated[int, Query(ge=0, le=10_000_000)]
 Month = Annotated[str, AfterValidator(_valid_month)]
 AlertStatus = Literal["OPEN", "ACKNOWLEDGED"]
 LogKind = Literal["ACTIVITY", "APPLICATION"]
+Period = Literal["day", "week", "month"]
 
 
 class Filters(BaseModel):
@@ -50,6 +51,7 @@ class Filters(BaseModel):
     month: Month | None = None
     status: AlertStatus | None = None
     kind: LogKind | None = None
+    period: Period = "day"  # how a comparison groups its days
     code: str | None = None  # an alert type, event type or error code
 
 
@@ -92,6 +94,12 @@ def _query(report: str, filters: Filters, user: User, db: Session) -> Select:
             return reports.monthly_region_distance(who, _month(filters))
         case "tracking-health":
             return reports.tracking_health(who, *_range(filters))
+        case "daily-activity":
+            return reports.daily_activity(who, *_range(filters), policy.load(db))
+        case "engineer-activity":
+            return reports.engineer_activity(who, *_range(filters), filters.period, policy.load(db))
+        case "region-activity":
+            return reports.region_activity(who, *_range(filters), filters.period, policy.load(db))
         case "alerts":
             return reports.alerts(
                 who, filters.from_date, filters.to_date, filters.status, filters.code
@@ -138,6 +146,24 @@ def list_devices(user: PortalUser, db: Db, filters: Annotated[Filters, Query()])
     return {"items": _rows(db, _query("devices", filters, user, db))}
 
 
+@router.get("/live")
+def live_positions(
+    user: PortalUser,
+    db: Db,
+    response: Response,
+    engineer_id: uuid.UUID | None = None,
+    region_id: uuid.UUID | None = None,
+) -> dict[str, Any]:
+    """The latest position of each engineer. The portal asks again every few seconds, and what
+    the user may see is worked out anew each time."""
+    response.headers["Cache-Control"] = "no-store"
+    now = datetime.now(UTC)
+    return {
+        "now": now,
+        "items": live.positions(db, scope.engineers(user, engineer_id, region_id), now),
+    }
+
+
 @router.get("/routes")
 def get_route(engineer_id: uuid.UUID, day: date, user: PortalUser, db: Db) -> dict[str, Any]:
     who = scope.engineers(user, engineer_id)
@@ -148,6 +174,7 @@ def get_route(engineer_id: uuid.UUID, day: date, user: PortalUser, db: Db) -> di
         "distance_m": sum(p["segment_distance_m"] for p in points),
         "trips": _rows(db, reports.trips_of_day(who, day)),
         "points": points,
+        "stops": _rows(db, reports.stops_of_day(who, day)),
     }
 
 
@@ -219,6 +246,9 @@ def get_report(
         "monthly-engineer-distance",
         "monthly-region-distance",
         "tracking-health",
+        "daily-activity",
+        "engineer-activity",
+        "region-activity",
     ],
     user: PortalUser,
     db: Db,
@@ -297,6 +327,9 @@ TITLES = {
     "monthly-engineer-distance": "Monthly distance by engineer",
     "monthly-region-distance": "Monthly distance by region",
     "tracking-health": "Tracking health",
+    "daily-activity": "Daily activity",
+    "engineer-activity": "Activity by engineer",
+    "region-activity": "Activity by region",
     "alerts": "Alerts",
     "logs": "Activity and error logs",
 }

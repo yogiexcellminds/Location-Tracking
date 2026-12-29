@@ -30,6 +30,10 @@ MAX_ATTEMPTS = 15
 LATE_MARGIN = timedelta(minutes=5)
 
 
+# Phones upload every few seconds during a trip. Matching that often would keep Valhalla busy.
+PAUSE_DURING_TRIP = timedelta(seconds=30)
+
+
 def request(
     db: Session, session: TrackingSession, since: datetime | None = None, *, again: bool = False
 ) -> None:
@@ -37,12 +41,14 @@ def request(
     if session.travel_mode is None:
         return
     now = datetime.now(UTC)
+    ended = session.status == "ENDED"
+    turn = now if ended else func.greatest(now, RouteMatch.matched_at + PAUSE_DURING_TRIP)
     values: dict[str, Any] = {
         "is_final": False,
         "revision": RouteMatch.revision + 1,
         # Null does not count in LEAST. While Valhalla cannot be reached, its next turn stays.
         "rematch_from": func.least(RouteMatch.rematch_from, since),
-        "next_attempt_at": func.coalesce(RouteMatch.next_attempt_at, now),
+        "next_attempt_at": func.coalesce(RouteMatch.next_attempt_at, turn),
         "updated_at": now,
     }
     if again:

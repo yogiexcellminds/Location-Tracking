@@ -45,10 +45,13 @@ class TrackingService : Service() {
     private var nextMaintenance = 0L
     @Volatile private var nextUpload = 0L
     @Volatile private var failures = 0
+    @Volatile private var nextHeartbeat = 0L
 
     private val locationListener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
             tracker.recordLocation(location)
+            // Managers follow the trip live. After a failure, or to save battery, this waits.
+            if (SystemClock.elapsedRealtime() >= nextUpload) upload()
             maintain()
         }
 
@@ -195,9 +198,13 @@ class TrackingService : Service() {
         uploadQueued.set(false)
         try {
             val result = tracker.sync()
-            if (result == SyncResult.DONE) tracker.heartbeat()
             failures = if (result == SyncResult.DONE) 0 else failures + 1
-            nextUpload = SystemClock.elapsedRealtime() + uploadDelay(failures)
+            val now = SystemClock.elapsedRealtime()
+            nextUpload = now + uploadDelay(failures, isSavingBattery(tracker.device))
+            if (result == SyncResult.DONE && now >= nextHeartbeat) {
+                nextHeartbeat = now + HEARTBEAT_MS
+                tracker.heartbeat()
+            }
         } finally {
             wakeLock.release()
         }
@@ -232,12 +239,22 @@ class TrackingService : Service() {
         private const val NOTIFICATION = 1
         private const val MAINTENANCE_MS = 60_000L
         private const val WAKE_LOCK_MS = 60_000L
-        private const val UPLOAD_MS = 5 * 60_000L
+        private const val SAVING_MS = 5 * 60_000L
+        private const val HEARTBEAT_MS = 5 * 60_000L - 1000
+        private const val LOW_BATTERY_PERCENT = 20
         private const val MAX_BACKOFF_MS = 30 * 60_000L
 
-        /** Five minutes normally; after failures, exponential backoff with jitter. */
-        internal fun uploadDelay(failures: Int): Long {
-            if (failures == 0) return UPLOAD_MS
+        internal fun isSavingBattery(device: DeviceInfo): Boolean {
+            val battery = device.batteryPercent() ?: return false
+            return battery < LOW_BATTERY_PERCENT && !device.isCharging()
+        }
+
+        /**
+         * Normally each location is sent as it is recorded, and with little battery left every five
+         * minutes. After failures, exponential backoff with jitter.
+         */
+        internal fun uploadDelay(failures: Int, savingBattery: Boolean): Long {
+            if (failures == 0) return if (savingBattery) SAVING_MS else 0
             val limit = minOf(MAX_BACKOFF_MS, 30_000L shl minOf(failures - 1, 10))
             return limit / 2 + Random.nextLong(limit / 2)
         }

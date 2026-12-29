@@ -97,6 +97,23 @@ final class TrackerTests: XCTestCase {
     XCTAssertEqual(store.pendingCount("asha"), 0)
   }
 
+  func testEachLocationIsSentAsItIsRecorded() async throws {
+    try await tracker.startTracking("WALKING")
+    await tracker.uploadNow()
+    let start = Date()
+    for minute in 0..<3 {
+      send(start.addingTimeInterval(Double(60 * minute)))
+      for _ in 0..<100 where store.pendingCount("asha") > 0 {
+        try await Task.sleep(nanoseconds: 20_000_000)
+      }
+      XCTAssertEqual(store.pendingCount("asha"), 0)
+    }
+    let paths = FakeServer.requests.map(\.path)
+    XCTAssertEqual(paths.filter { $0 == "POST /locations/batch" }.count, 3)
+    // Only a location is sent each time; the rest follows every five minutes.
+    XCTAssertEqual(paths.filter { $0 == "POST /devices/heartbeat" }.count, 1)
+  }
+
   func testARefusedRecordIsKeptAndDoesNotBlockTheRest() async throws {
     FakeServer.offline = true
     try await tracker.startTracking("WALKING")
@@ -264,9 +281,17 @@ final class TrackerTests: XCTestCase {
   }
 
   func testUploadDelaysGrowToHalfAnHour() {
-    XCTAssertEqual(Tracker.uploadDelay(0), 300)
-    XCTAssertTrue((15...30).contains(Tracker.uploadDelay(1)))
-    XCTAssertTrue((900...1800).contains(Tracker.uploadDelay(50)))
+    XCTAssertEqual(Tracker.uploadDelay(0, savingBattery: false), 0)
+    XCTAssertEqual(Tracker.uploadDelay(0, savingBattery: true), 300)
+    XCTAssertTrue((15...30).contains(Tracker.uploadDelay(1, savingBattery: false)))
+    XCTAssertTrue((900...1800).contains(Tracker.uploadDelay(50, savingBattery: true)))
+  }
+
+  func testOnlyALowBatteryThatIsNotChargingIsSaved() {
+    XCTAssertTrue(Tracker.isSavingBattery(percent: 19, charging: false))
+    XCTAssertFalse(Tracker.isSavingBattery(percent: 19, charging: true))
+    XCTAssertFalse(Tracker.isSavingBattery(percent: 20, charging: false))
+    XCTAssertFalse(Tracker.isSavingBattery(percent: nil, charging: false))
   }
 
   func testThePhoneStartedInThePast() {

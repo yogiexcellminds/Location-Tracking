@@ -24,6 +24,8 @@ def roads(monkeypatch):
     monkeypatch.setattr(get_settings(), "valhalla_url", "http://valhalla.test")
     monkeypatch.setattr(valhalla, "trace_attributes", roads.trace_attributes)
     monkeypatch.setattr(valhalla, "status", roads.status)
+    # These tests match a trip several times within a second.
+    monkeypatch.setattr(routes, "PAUSE_DURING_TRIP", timedelta(0))
     return roads
 
 
@@ -406,3 +408,16 @@ def test_pieces_go_with_their_match(db, rahul, roads):
     db.commit()
     assert db.scalar(select(func.count()).select_from(RoutePiece)) == 0
     assert routes.state(db, uuid.UUID(trip_id)) is None
+
+
+def test_a_trip_in_progress_is_not_matched_at_every_upload(db, rahul, roads, monkeypatch):
+    monkeypatch.setattr(routes, "PAUSE_DURING_TRIP", timedelta(seconds=30))
+    trip_id = start(rahul)
+    walk(rahul, trip_id, 0, 10)
+    assert match_routes.run_once() == 1
+    walk(rahul, trip_id, 10, 12)
+    assert match_routes.run_once() == 0
+    db.expire_all()
+    match = db.get(RouteMatch, uuid.UUID(trip_id))
+    wait = match.next_attempt_at - match.matched_at
+    assert wait == timedelta(seconds=30)

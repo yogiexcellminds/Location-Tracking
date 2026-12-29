@@ -1,0 +1,100 @@
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20rem;
+  gap: 1rem;
+}
+section,
+aside {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+app-live-map {
+  height: min(68vh, 48rem);
+}
+.error {
+  margin-bottom: 1rem;
+}
+ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.25rem;
+  padding: 0.75rem;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+aside {
+  display: flex;
+  flex-direction: column;
+}
+.card {
+  position: relative;
+  padding: 1rem;
+  border-bottom: 1px solid var(--line);
+}
+.card button {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.4rem;
+}
+.card h2 {
+  margin-right: 4rem;
+}
+dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.25rem;
+  margin: 0.75rem 0;
+}
+dt {
+  color: var(--muted);
+}
+dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.people {
+  flex: 1 1 0;
+  min-height: 12rem;
+  overflow-y: auto;
+}
+.people button {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  width: 100%;
+  padding: 0.5rem 1rem;
+  text-align: left;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+}
+.people button.chosen {
+  background: #e6effa;
+}
+.people button:focus-visible {
+  outline-offset: -2px;
+}
+@media (max-width: 60rem) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  app-live-map {
+    height: 55vh;
+  }
+  .people {
+    flex: none;
+    max-height: 24rem;
+  }
+}

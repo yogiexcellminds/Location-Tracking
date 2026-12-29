@@ -46,7 +46,8 @@ answers is tried 15 times over about four hours; after that, **Try now** in the 
 Trips without a way of travelling (from app versions before this one) are not matched.
 
 While an engineer looks at the map of a trip in progress, the app uploads and refreshes every 15
-seconds. Otherwise it uploads every five minutes as before.
+seconds. Otherwise it uploads each location as it is recorded. During a trip, matching pauses for 30
+seconds after each run, so that frequent uploads do not keep Valhalla busy.
 
 ## Switching it on
 

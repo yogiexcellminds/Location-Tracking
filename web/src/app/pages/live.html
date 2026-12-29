@@ -1,0 +1,96 @@
+<div class="page-head"><h1>Live map</h1></div>
+<app-filter-bar [(filters)]="filters" [fields]="['region', 'engineer']">
+  <label
+    >Status
+    <select (change)="status.set($any($event.target).value)">
+      <option value="">Any status ({{ all().length }})</option>
+      @for (option of statuses(); track option.id) {
+        <option [value]="option.id" [selected]="option.id === status()">
+          {{ option.label }} ({{ option.count }})
+        </option>
+      }
+    </select>
+  </label>
+</app-filter-bar>
+@if (error()) {
+  <p class="error" role="alert">
+    {{ error() }}
+    @if (loaded()) {
+      Positions below may be out of date.
+    }
+    <button type="button" (click)="load()">Try again</button>
+  </p>
+}
+<div class="layout">
+  <section aria-label="Map">
+    <app-live-map
+      [rows]="rows()"
+      [view]="view()"
+      [selected]="selectedId()"
+      (picked)="selectedId.set($event)"
+    />
+    <ul class="legend">
+      @for (option of statuses(); track option.id) {
+        <li>
+          <i class="pin" [class]="look[option.id].css">{{ look[option.id].symbol }}</i>{{
+            option.label
+          }}
+        </li>
+      }
+      <li>Grey positions are where someone was last seen, not where they are now.</li>
+    </ul>
+  </section>
+  <aside>
+    @if (selected(); as row) {
+      <div class="card" role="region" [attr.aria-label]="row.engineer">
+        <button type="button" class="quiet" (click)="selectedId.set(null)">Close</button>
+        <h2>{{ row.engineer }}</h2>
+        <span class="badge" [class]="look[row.status].tone">{{ look[row.status].label }}</span>
+        <dl>
+          <dt>Region</dt>
+          <dd>{{ row.region ?? 'No region' }}</dd>
+          <dt>{{ row.live ? 'Last update' : 'Last seen' }}</dt>
+          <dd>{{ format.dateTime(row.recorded_at) }}</dd>
+          <dt>Speed</dt>
+          <dd>{{ speed(row) }}</dd>
+          <dt>Battery</dt>
+          <dd>{{ row.battery_percent === null ? '–' : row.battery_percent + '%' }}</dd>
+          <dt>Today</dt>
+          <dd>{{ km(row.today_distance_m) }} km</dd>
+        </dl>
+        @if (row.status === 'OFFLINE' && row.connected) {
+          <p class="hint">The phone is online but has no usable location, for example indoors.</p>
+        }
+        <a routerLink="/routes" [queryParams]="{ engineer: row.engineer_id, day: format.today() }"
+          >Open today's route</a
+        >
+      </div>
+    }
+    @if (loaded()) {
+      <ul class="people">
+        @for (row of rows(); track row.engineer_id) {
+          <li>
+            <button
+              type="button"
+              [class.chosen]="row.engineer_id === selectedId()"
+              [attr.aria-pressed]="row.engineer_id === selectedId()"
+              (click)="selectedId.set(row.engineer_id)"
+            >
+              <i class="pin" [class]="look[row.status].css" aria-hidden="true">{{
+                look[row.status].symbol
+              }}</i>
+              <span
+                >{{ row.engineer }}
+                <span class="sub">{{ look[row.status].label }}. {{ seen(row) }}</span></span
+              >
+            </button>
+          </li>
+        } @empty {
+          <li class="notice">Nobody matches these filters.</li>
+        }
+      </ul>
+    } @else if (!error()) {
+      <p class="notice" role="status">Loading…</p>
+    }
+  </aside>
+</div>
