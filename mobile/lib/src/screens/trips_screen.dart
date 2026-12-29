@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../theme.dart';
 import '../tracking/extra.dart';
 import '../tracking/tracker_platform.dart';
 import '../tracking/trip.dart';
@@ -8,9 +10,12 @@ import 'fact.dart';
 import 'trip_map_screen.dart';
 import 'trip_photos.dart';
 
-String _km(Trip trip) => switch (trip.distanceM) {
+const _distanceFollows = 'Distance follows after upload';
+
+/// Null until the server has told it.
+String? _km(Trip trip) => switch (trip.distanceM) {
   final metres? => '${(metres / 1000).toStringAsFixed(2)} km',
-  null => 'Distance follows after upload',
+  null => null,
 };
 
 String _duration(Duration duration) {
@@ -32,6 +37,9 @@ class _TripsScreenState extends ConsumerState<TripsScreen> {
   bool _offline = false;
   bool _loading = true;
   String? _error;
+
+  /// Null shows all.
+  TravelMode? _only;
 
   @override
   void initState() {
@@ -72,7 +80,7 @@ class _TripsScreenState extends ConsumerState<TripsScreen> {
     final pending = status?.pending ?? 0;
     final known = {for (final trip in _trips) trip.id};
     // While loading they would come first and then move.
-    final trips = [
+    final all = [
       if (!_loading && status != null)
         ...status.recentTrips.where(
           (trip) =>
@@ -81,6 +89,11 @@ class _TripsScreenState extends ConsumerState<TripsScreen> {
         ),
       ..._trips,
     ];
+    final trips = [
+      for (final trip in all)
+        if (_only == null || trip.travelMode == _only) trip,
+    ];
+    final tones = Tones.of(context);
     return Scaffold(
       appBar: AppBar(
         title: const Text('My trips'),
@@ -94,28 +107,31 @@ class _TripsScreenState extends ConsumerState<TripsScreen> {
       ),
       body: SafeArea(
         child: ListView(
+          padding: const EdgeInsets.all(16),
           children: [
             if (_offline)
-              const ListTile(
-                leading: Icon(Icons.cloud_off),
-                title: Text('You are offline. These are the trips as last seen by this phone.'),
+              Notice(
+                Icons.cloud_off,
+                'You are offline. These are the trips as last seen by this phone.',
+                tone: tones.warn,
               ),
             if (pending > 0)
-              const ListTile(
-                leading: Icon(Icons.cloud_upload_outlined),
-                title: Text(
-                  'Some records are still on this phone. Trips are complete here once they upload.',
-                ),
+              Notice(
+                Icons.cloud_upload_outlined,
+                'Some records are still on this phone. Trips are complete here once they upload.',
+                tone: tones.off,
+              ),
+            if (all.isNotEmpty)
+              _Summary(
+                trips: trips,
+                more: _more,
+                only: _only,
+                onChoose: (mode) => setState(() => _only = mode),
               ),
             for (final trip in trips)
-              ListTile(
-                title: Text(status?.nameOf(trip) ?? trip.name),
-                subtitle: Text(
-                  trip.endedAt == null
-                      ? '${_km(trip)}, in progress'
-                      : '${_km(trip)}, ${_duration(trip.endedAt!.difference(trip.startedAt))}',
-                ),
-                trailing: const Icon(Icons.chevron_right),
+              _TripCard(
+                trip: trip,
+                name: status?.nameOf(trip) ?? trip.name,
                 onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute<void>(builder: (_) => TripScreen(trip: trip)),
@@ -128,7 +144,7 @@ class _TripsScreenState extends ConsumerState<TripsScreen> {
               )
             else if (_error case final error?)
               Problem(error, onRetry: () => _load(fromStart: _trips.isEmpty))
-            else if (trips.isEmpty)
+            else if (all.isEmpty)
               const Padding(
                 padding: EdgeInsets.all(24),
                 child: Text(
@@ -136,12 +152,151 @@ class _TripsScreenState extends ConsumerState<TripsScreen> {
                   textAlign: TextAlign.center,
                 ),
               )
-            else if (_more)
-              TextButton(
-                onPressed: () => _load(fromStart: false),
-                child: const Text('Show older trips'),
-              ),
+            else ...[
+              if (trips.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(
+                    'None of the trips shown here is by ${_only!.label.toLowerCase()}.',
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+              if (_more)
+                TextButton(
+                  onPressed: () => _load(fromStart: false),
+                  child: const Text('Show older trips'),
+                ),
+            ],
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// How many trips are listed and from when, and a choice of which.
+class _Summary extends StatelessWidget {
+  const _Summary({
+    required this.trips,
+    required this.more,
+    required this.only,
+    required this.onChoose,
+  });
+
+  final List<Trip> trips;
+
+  /// The server has older ones, so the number is not that of all trips.
+  final bool more;
+  final TravelMode? only;
+  final void Function(TravelMode?) onChoose;
+
+  String get _text {
+    final count = '${trips.length}${more ? ' latest' : ''} ${trips.length == 1 ? 'trip' : 'trips'}';
+    if (trips.isEmpty) return count;
+    final month = DateFormat.yMMMM();
+    final first = month.format(trips.last.startedAt);
+    final last = month.format(trips.first.startedAt);
+    return first == last ? '$count • $last' : '$count • $first to $last';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(_text, style: TextStyle(color: colors.onSurfaceVariant)),
+          ),
+          const SizedBox(width: 12),
+          // A null value would count as closing the menu.
+          PopupMenuButton<({TravelMode? mode})>(
+            tooltip: 'Choose which trips to show',
+            initialValue: (mode: only),
+            onSelected: (choice) => onChoose(choice.mode),
+            itemBuilder: (_) => [
+              const PopupMenuItem(value: (mode: null), child: Text('All trips')),
+              for (final mode in TravelMode.values)
+                PopupMenuItem(value: (mode: mode), child: Text(mode.label)),
+            ],
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 44),
+              padding: const EdgeInsets.only(left: 14, right: 8),
+              decoration: BoxDecoration(
+                color: Theme.of(context).cardTheme.color,
+                borderRadius: BorderRadius.circular(99),
+                border: Border.all(color: colors.outlineVariant),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    only?.label ?? 'All trips',
+                    style: const TextStyle(fontWeight: FontWeight.w500),
+                  ),
+                  const Icon(Icons.arrow_drop_down),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TripCard extends StatelessWidget {
+  const _TripCard({required this.trip, required this.name, required this.onTap});
+
+  final Trip trip;
+  final String name;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final tones = Tones.of(context);
+    final ended = trip.endedAt;
+    return MergeSemantics(
+      child: Card(
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                RoundIcon(Icons.location_on_outlined, tone: tones.cyan),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          Pill(_km(trip) ?? _distanceFollows),
+                          if (ended == null)
+                            Pill('In progress', tone: tones.good)
+                          else
+                            Pill(_duration(ended.difference(trip.startedAt))),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Icon(Icons.chevron_right, color: Theme.of(context).colorScheme.outline),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -223,6 +378,27 @@ class _TripScreenState extends ConsumerState<TripScreen> {
     final ended = trip.endedAt;
     return Scaffold(
       appBar: AppBar(title: const Text('Trip details')),
+      bottomNavigationBar: DecoratedBox(
+        decoration: BoxDecoration(
+          color: Theme.of(context).cardTheme.color,
+          border: Border(top: BorderSide(color: Theme.of(context).colorScheme.outlineVariant)),
+        ),
+        child: SafeArea(
+          top: false,
+          minimum: const EdgeInsets.only(bottom: 12),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: FilledButton.icon(
+              icon: const Icon(Icons.map_outlined),
+              label: const Text('View map'),
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute<void>(builder: (_) => TripMapScreen(trip: trip)),
+              ),
+            ),
+          ),
+        ),
+      ),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(16),
@@ -230,7 +406,8 @@ class _TripScreenState extends ConsumerState<TripScreen> {
             Row(
               children: [
                 Expanded(child: Text(name, style: Theme.of(context).textTheme.titleLarge)),
-                IconButton(
+                const SizedBox(width: 8),
+                IconButton.outlined(
                   tooltip: 'Change name',
                   icon: const Icon(Icons.edit_outlined),
                   onPressed: () => _rename(name),
@@ -243,45 +420,102 @@ class _TripScreenState extends ConsumerState<TripScreen> {
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
             if (trip.offline)
-              const Text('You are offline. This is what the phone knew about the trip before.'),
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Notice(
+                  Icons.cloud_off,
+                  'You are offline. This is what the phone knew about the trip before.',
+                  tone: Tones.of(context).warn,
+                ),
+              ),
+            const SizedBox(height: 12),
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _Tile('Distance', _km(trip) ?? '—'),
+                  const SizedBox(width: 8),
+                  _Tile(
+                    'Duration',
+                    ended == null ? '—' : _duration(ended.difference(trip.startedAt)),
+                  ),
+                  const SizedBox(width: 8),
+                  _Tile('Mode', trip.travelMode?.label ?? '—', dot: trip.travelMode != null),
+                ],
+              ),
+            ),
             const SizedBox(height: 12),
             Card(
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-                child: Column(
-                  children: [
-                    Fact('Distance', _km(trip)),
-                    if (trip.matching case final matching? when matching.matchedDistanceM > 0)
-                      Fact(
-                        'Along roads and paths',
-                        '${(matching.distanceM / 1000).toStringAsFixed(2)} km',
-                      ),
-                    if (trip.travelMode case final mode?) Fact('Travelled by', mode.label),
-                    Fact('Started', timeText(trip.startedAt)),
-                    Fact('Ended', ended == null ? 'In progress' : timeText(ended)),
-                    if (ended != null)
-                      Fact('Duration', _duration(ended.difference(trip.startedAt))),
-                    Fact('Records location', intervalText(trip.intervalSeconds)),
-                    if (trip.pointsUsed case final used?) Fact('Locations used', '$used'),
-                    if (trip.pointsNotUsed case final notUsed? when notUsed > 0)
-                      Fact('Not used, for example poor GPS', '$notUsed'),
-                    if (trip.phone case final phone?) Fact('Phone', phone),
-                  ],
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                child: FactList([
+                  if (trip.distanceM == null) const Fact('Distance', 'Follows after upload'),
+                  if (trip.matching case final matching? when matching.matchedDistanceM > 0)
+                    Fact(
+                      'Along roads and paths',
+                      '${(matching.distanceM / 1000).toStringAsFixed(2)} km',
+                    ),
+                  Fact('Started', timeText(trip.startedAt)),
+                  Fact('Ended', ended == null ? 'In progress' : timeText(ended)),
+                  Fact('Records location', intervalText(trip.intervalSeconds)),
+                  if (trip.pointsUsed case final used?) Fact('Locations used', '$used'),
+                  if (trip.pointsNotUsed case final notUsed? when notUsed > 0)
+                    Fact('Not used, for example poor GPS', '$notUsed'),
+                  if (trip.phone case final phone?) Fact('Phone', phone),
+                ]),
               ),
             ),
             TripPhotos(tripId: trip.id, photos: photos),
-            const SizedBox(height: 8),
-            FilledButton.icon(
-              icon: const Icon(Icons.map_outlined),
-              label: const Text('View map'),
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute<void>(builder: (_) => TripMapScreen(trip: trip)),
-              ),
-            ),
             if (_error case final error?) Problem(error, onRetry: _load),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One of the main figures of a trip.
+class _Tile extends StatelessWidget {
+  const _Tile(this.label, this.value, {this.dot = false});
+
+  final String label;
+  final String value;
+  final bool dot;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Expanded(
+      child: MergeSemantics(
+        child: Card(
+          margin: EdgeInsets.zero,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
+            child: Column(
+              children: [
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontSize: 13),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    children: [
+                      if (dot) ...[
+                        const Icon(Icons.circle, size: 9, color: Brand.cyan),
+                        const SizedBox(width: 6),
+                      ],
+                      Text(value, style: theme.textTheme.titleMedium),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );

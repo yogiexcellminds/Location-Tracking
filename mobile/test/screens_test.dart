@@ -1,3 +1,4 @@
+import 'package:fieldtracker/src/screens/home_screen.dart';
 import 'package:fieldtracker/src/tracking/tracker_platform.dart';
 import 'package:fieldtracker/src/tracking/tracker_status.dart';
 import 'package:fieldtracker/src/tracking/trip.dart';
@@ -34,6 +35,32 @@ void main() {
     await tester.pump();
     expect(tracker.calls, ['signIn asha']);
     expect(find.text('Username or password is incorrect.'), findsOneWidget);
+  });
+
+  testWidgets('a forgotten password is explained', (tester) async {
+    await open(tester, FakeTracker(status(signedIn: false)));
+    expect(find.text('Track Sales'), findsOneWidget);
+    await tester.tap(find.text('Forgot password?'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Ask your Track Sales administrator'), findsOneWidget);
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+    expect(find.text('Forgot your password?'), findsNothing);
+  });
+
+  test('the battery colour changes at 50 and 20 percent', () {
+    expect({
+      for (final p in [100, 50]) batteryColour(p),
+    }, hasLength(1));
+    expect({
+      for (final p in [49, 20]) batteryColour(p),
+    }, hasLength(1));
+    expect({
+      for (final p in [19, 0]) batteryColour(p),
+    }, hasLength(1));
+    expect({
+      for (final p in [50, 49, 19]) batteryColour(p),
+    }, hasLength(3));
   });
 
   testWidgets('the eye shows and hides the password', (tester) async {
@@ -74,11 +101,27 @@ void main() {
     expect(blocked.calls, ['open gps']);
   });
 
-  testWidgets('start works when ready', (tester) async {
-    final tracker = FakeTracker(status());
+  testWidgets('start asks first, and shows how the trip will be recorded', (tester) async {
+    final tracker = FakeTracker(status(iphone: true, chosenIntervalSeconds: 300));
     await open(tester, tracker);
-    await tester.tap(find.text('Start tracking'));
+    tester.view.physicalSize = const Size(320, 1400);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.35;
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
     await tester.pump();
+
+    await tester.tap(find.text('Start tracking'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Travelling by: Walking'), findsOneWidget);
+    expect(find.textContaining('Records location: Every 5 minutes'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(tracker.calls, isEmpty);
+
+    await tester.tap(find.text('Start tracking'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Start tracking').last);
+    await tester.pumpAndSettle();
     expect(tracker.calls, ['start WALKING']);
   });
 
@@ -97,7 +140,9 @@ void main() {
     await tester.tap(find.text('Driving'));
     await tester.pump();
     await tester.tap(find.text('Start tracking'));
-    await tester.pump();
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Start tracking').last);
+    await tester.pumpAndSettle();
     expect(tracker.calls, ['start DRIVING']);
   });
 
@@ -115,12 +160,17 @@ void main() {
     final now = DateTime.now();
     final tracker = FakeTracker(status(sessionStartedAt: now, lastPointAt: now, pending: 12));
     await open(tester, tracker);
-    expect(find.text('Tracking is on'), findsOneWidget);
+    expect(find.text('Tracking is active'), findsOneWidget);
     expect(find.text('12 records'), findsOneWidget);
 
     await tester.tap(find.text('Stop tracking'));
     await tester.pumpAndSettle();
     expect(tracker.calls, isEmpty);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(tracker.calls, isEmpty);
+    await tester.tap(find.text('Stop tracking'));
+    await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Stop tracking'));
     await tester.pumpAndSettle();
     expect(tracker.calls, ['stop']);

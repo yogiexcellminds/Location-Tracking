@@ -58,8 +58,10 @@ void main() {
   testWidgets('a trip opens from the list with its details', (tester) async {
     final tracker = FakeTracker(status())..history = [trip('B', ended: false), trip('A')];
     await open(tester, tracker);
-    expect(find.text('12.34 km, in progress'), findsOneWidget);
-    expect(find.text('12.34 km, 1 h 30 min'), findsOneWidget);
+    expect(find.text('12.34 km'), findsNWidgets(2));
+    expect(find.text('In progress'), findsOneWidget);
+    expect(find.text('1 h 30 min'), findsOneWidget);
+    expect(find.text('2 trips • December 2026'), findsOneWidget);
 
     await tester.tap(find.text('2026-12-25_07-10_RahulA'));
     await tester.pumpAndSettle();
@@ -67,6 +69,29 @@ void main() {
     expect(find.text('88'), findsOneWidget);
     expect(find.text('Samsung SM-A546E'), findsOneWidget);
     expect(tracker.calls, ['trips 0', 'trip A']);
+  });
+
+  testWidgets('the trips of one way of travelling can be shown by themselves', (tester) async {
+    final tracker = FakeTracker(status())
+      ..pageSize = 1
+      ..history = [trip('B'), trip('A')];
+    await open(tester, tracker);
+    expect(find.text('1 latest trip • December 2026'), findsOneWidget);
+    Future<void> choose(String option) async {
+      await tester.tap(find.byTooltip('Choose which trips to show'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(option).last);
+      await tester.pumpAndSettle();
+    }
+
+    await choose('Walking');
+    expect(find.text('2026-12-25_07-10_RahulB'), findsNothing);
+    expect(find.text('None of the trips shown here is by walking.'), findsOneWidget);
+    expect(find.text('Show older trips'), findsOneWidget, reason: 'an older one may fit');
+    await choose('Driving');
+    expect(find.text('2026-12-25_07-10_RahulB'), findsOneWidget);
+    await choose('All trips');
+    expect(find.text('2026-12-25_07-10_RahulB'), findsOneWidget);
   });
 
   testWidgets('older trips are added below', (tester) async {

@@ -1,4 +1,4 @@
-# Field Tracker (Android and iPhone)
+# Track Sales (Android and iPhone)
 
 Needs Flutter 3.50 or newer, the Android SDK and Java 17 or newer. Android 8.0 is the oldest
 supported version.
