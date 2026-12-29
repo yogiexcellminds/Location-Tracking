@@ -127,6 +127,11 @@ describe('administration', () => {
       gap_threshold_seconds: 900,
       heartbeat_timeout_seconds: 1201,
       max_future_skew_seconds: 300,
+      stop_radius_m: 100,
+      stop_seconds: 600,
+      long_stop_seconds: 3600,
+      low_coverage_percent: 80,
+      repeated_route_percent: 80,
     };
     const fixture = TestBed.createComponent(Tracking);
     const page: HTMLElement = fixture.nativeElement;

@@ -312,7 +312,7 @@ def test_every_report_exports_in_every_format(db, manager, report, file_format):
         text = "\n".join(str(row) for row in sheet.values)
     else:
         text = "\n".join(p.extract_text() for p in PdfReader(io.BytesIO(response.content)).pages)
-    assert ("Pune" if report == "monthly-region-distance" else "Asha") in text
+    assert ("Pune" if "region" in report else "Asha") in text
     assert "Ravi" not in text
     if report == "daily-distance":
         assert "4.98" in text

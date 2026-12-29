@@ -19,6 +19,17 @@ export const routes: Routes = [
         loadComponent: () => import('./pages/engineers').then((m) => m.Engineers),
       },
       {
+        path: 'live',
+        title: 'Live map',
+        loadComponent: () => import('./pages/live').then((m) => m.Live),
+      },
+      { path: 'insights', pathMatch: 'full', redirectTo: 'insights/daily-activity' },
+      {
+        path: 'insights/:report',
+        title: 'Insights',
+        loadComponent: () => import('./pages/insights').then((m) => m.Insights),
+      },
+      {
         path: 'trips',
         title: 'Trips',
         loadComponent: () => import('./pages/trips').then((m) => m.Trips),

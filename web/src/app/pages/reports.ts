@@ -23,7 +23,7 @@ const REPORTS = [
       <h1>Reports</h1>
       <app-export-buttons [report]="report()" [filters]="sent()" />
     </div>
-    <nav aria-label="Reports">
+    <nav aria-label="Reports" class="tabs">
       @for (item of reports; track item.id) {
         <a
           [routerLink]="['/reports', item.id]"
@@ -130,25 +130,6 @@ const REPORTS = [
     }
   `,
   styles: `
-    nav {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.4rem;
-      margin-bottom: 1rem;
-    }
-    nav a {
-      padding: 0.35rem 0.8rem;
-      color: var(--ink);
-      text-decoration: none;
-      border: 1px solid var(--line);
-      border-radius: 1.2rem;
-      background: var(--surface);
-    }
-    nav a.active {
-      color: #fff;
-      background: var(--accent);
-      border-color: var(--accent);
-    }
     .hint {
       margin: 0 0 1rem;
       max-width: 48rem;

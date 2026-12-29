@@ -15,4 +15,6 @@ class DeviceInfo(private val context: Context) {
         context.getSystemService(BatteryManager::class.java)
             .getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
             .takeIf { it in 0..100 }
+
+    fun isCharging(): Boolean = context.getSystemService(BatteryManager::class.java).isCharging
 }

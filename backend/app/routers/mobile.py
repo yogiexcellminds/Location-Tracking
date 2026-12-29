@@ -307,7 +307,7 @@ def upload_locations(
     new: list[datetime] = []
     result = _ingest(db, batch_id, device, "LOCATIONS", body.records, PointIn, store)
     if new:
-        summaries.recalculate(db, session, policy.load(db))
+        summaries.recalculate(db, session, policy.load(db), min(new))
         routes.request(db, session, min(new))
     return result
 

@@ -9,7 +9,7 @@ cp .env.example .env                # set DATABASE_URL and JWT_SECRET
 alembic upgrade head                # the database role must be allowed to create PostGIS
 python -m app.cli create-user --help
 uvicorn app.main:app --reload --host 0.0.0.0
-python -m app.jobs.infer_interruptions   # second terminal: alerts for phones that go silent
+python -m app.jobs.infer_interruptions   # second terminal: alerts for silent phones, daily activity
 python -m app.jobs.match_routes          # third: routes on roads, if VALHALLA_URL is set
 ```
 
@@ -26,6 +26,9 @@ TEST_DATABASE_URL=postgresql+psycopg://tracking:tracking@localhost:5432/tracking
 | `app/routers/` | HTTP endpoints: `auth`, `mobile`, `portal`, `admin` (accounts, regions, phones, tracking policy) |
 | `app/services/gps.py` | Point quality and distance rules, without database access |
 | `app/services/summaries.py` | Recalculation of sessions and daily summaries |
+| `app/services/live.py` | Latest positions, and whether they are live |
+| `app/services/stops.py` | Finding stops and repeated routes, without database access |
+| `app/services/activity.py` | Each day's stops, travel time and gaps, kept up to date in the background |
 | `app/services/alerts.py` | Which events raise alerts; silent phones |
 | `app/services/matching.py` | Placing routes on roads and paths, without database access |
 | `app/services/routes.py` | The queue for matching, stored routes, and what maps draw |

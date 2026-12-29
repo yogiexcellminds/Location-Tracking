@@ -26,6 +26,11 @@ enum Phone {
     return level < 0 ? nil : Int((level * 100).rounded())
   }
 
+  static var isCharging: Bool {
+    UIDevice.current.isBatteryMonitoringEnabled = true
+    return [.charging, .full].contains(UIDevice.current.batteryState)
+  }
+
   /// When the phone started, by the phone's own clock.
   static var startedAt: Date {
     // This clock starts with the phone and, on iOS, keeps counting while it sleeps.

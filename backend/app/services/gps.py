@@ -49,68 +49,79 @@ def distance_m(a: Point, b: Point) -> float:
     )["s12"]
 
 
-def assess(points: Sequence[Point], policy: TrackingPolicy) -> list[Assessment]:
-    """Assess `points`, which must be sorted by event_time, returning one result per point."""
-    results: list[Assessment] = []
-    previous: Point | None = None  # last accepted point
-    anchor: Point | None = None  # last position from which distance was counted
-    unconfirmed: int | None = None  # index of a narrow departure awaiting confirmation
+class Assessor[P: Point]:
+    """Assesses a session's points one after the other, in order of event_time.
 
-    for index, point in enumerate(points):
+    Its three fields are all it remembers, so a later upload can continue where it stopped.
+    """
+
+    def __init__(
+        self,
+        policy: TrackingPolicy,
+        previous: P | None = None,
+        anchor: P | None = None,
+        unconfirmed: P | None = None,
+    ):
+        self.policy = policy
+        self.previous = previous  # last accepted point
+        self.anchor = anchor  # last position from which distance was counted
+        self.unconfirmed = unconfirmed  # a narrow departure awaiting confirmation
+
+    def add(self, point: P) -> list[tuple[P, Assessment]]:
+        """The point's result, after that of the departure it confirms, if any."""
+        policy = self.policy
         if point.is_mock:
-            results.append(Assessment("REJECTED", "MOCK_LOCATION"))
-            continue
+            return [(point, Assessment("REJECTED", "MOCK_LOCATION"))]
         if point.event_time - point.received_at > timedelta(seconds=policy.max_future_skew_seconds):
-            results.append(Assessment("REJECTED", "FUTURE_TIMESTAMP"))
-            continue
+            return [(point, Assessment("REJECTED", "FUTURE_TIMESTAMP"))]
         if point.accuracy_m is None or point.accuracy_m > policy.max_accuracy_m:
-            results.append(Assessment("LOW_CONFIDENCE", "POOR_ACCURACY"))
-            continue
-        if previous is None or anchor is None:
-            results.append(Assessment("ACCEPTED"))
-            previous = anchor = point
-            continue
+            return [(point, Assessment("LOW_CONFIDENCE", "POOR_ACCURACY"))]
+        if self.previous is None or self.anchor is None:
+            self.previous = self.anchor = point
+            return [(point, Assessment("ACCEPTED"))]
 
-        elapsed = (point.event_time - previous.event_time).total_seconds()
+        elapsed = (point.event_time - self.previous.event_time).total_seconds()
         if elapsed > policy.gap_threshold_seconds:
-            results.append(Assessment("ACCEPTED", gap_before=True))
-            previous = anchor = point
-            unconfirmed = None
-            continue
+            self.previous = self.anchor = point
+            self.unconfirmed = None
+            return [(point, Assessment("ACCEPTED", gap_before=True))]
         if elapsed <= 0:
-            results.append(Assessment("REJECTED", "DUPLICATE_TIMESTAMP"))
-            continue
+            return [(point, Assessment("REJECTED", "DUPLICATE_TIMESTAMP"))]
 
-        noise = max(policy.stationary_radius_m, point.accuracy_m, anchor.accuracy_m or 0)
-        jump = distance_m(previous, point)
+        noise = max(policy.stationary_radius_m, point.accuracy_m, self.anchor.accuracy_m or 0)
+        jump = distance_m(self.previous, point)
         # Within the noise radius a high apparent speed is jitter, not an implausible jump.
         if jump > noise and jump / elapsed > policy.max_speed_mps:
-            results.append(Assessment("REJECTED", "IMPLAUSIBLE_SPEED"))
-            continue
+            return [(point, Assessment("REJECTED", "IMPLAUSIBLE_SPEED"))]
 
-        moved = distance_m(anchor, point)
+        self.previous = point
+        moved = distance_m(self.anchor, point)
         if moved <= noise:
-            results.append(Assessment("ACCEPTED"))
-            unconfirmed = None
-        elif unconfirmed is None and moved <= 2 * noise:
-            results.append(Assessment("ACCEPTED"))
-            unconfirmed = index
+            self.unconfirmed = None
+            return [(point, Assessment("ACCEPTED"))]
+        if self.unconfirmed is None and moved <= 2 * noise:
+            self.unconfirmed = point
+            return [(point, Assessment("ACCEPTED"))]
+        results = []
+        if departure := self.unconfirmed:
+            counted = Assessment("ACCEPTED", segment_distance_m=distance_m(self.anchor, departure))
+            results.append((departure, counted))
+            moved = distance_m(departure, point)
+            self.anchor = departure
+            self.unconfirmed = None
+        if moved > noise:
+            self.anchor = point
         else:
-            if unconfirmed is not None:
-                departure = points[unconfirmed]
-                results[unconfirmed] = Assessment(
-                    "ACCEPTED", segment_distance_m=distance_m(anchor, departure)
-                )
-                moved = distance_m(departure, point)
-                anchor = departure
-                unconfirmed = None
-            if moved > noise:
-                anchor = point
-            else:
-                moved = 0.0
-            results.append(Assessment("ACCEPTED", segment_distance_m=moved))
-        previous = point
-    return results
+            moved = 0.0
+        return [*results, (point, Assessment("ACCEPTED", segment_distance_m=moved))]
+
+
+def assess(points: Sequence[Point], policy: TrackingPolicy) -> list[Assessment]:
+    """Assess `points`, which must be sorted by event_time, returning one result per point."""
+    assessor = Assessor(policy)
+    # By identity: two points can be equal. A confirmed departure replaces its first result.
+    results = {id(p): result for point in points for p, result in assessor.add(point)}
+    return [results[id(point)] for point in points]
 
 
 def simplify(line: Sequence[tuple[float, float]], tolerance_m: float) -> list[tuple[float, float]]:

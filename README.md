@@ -43,8 +43,8 @@ see [mobile/README.md](mobile/README.md).
 
 1. The Kotlin service receives a location at the configured interval and writes it, encrypted, to
    a queue on the phone.
-2. The queue is uploaded every five minutes, when a network returns, and at once after an alert
-   event. A record is deleted from the phone only after the server confirms it. Repeated uploads
+2. The queue is uploaded as each location is recorded, when a network returns, and at once after an
+   alert event. Below 20% battery and not charging, it is uploaded every five minutes. A record is deleted from the phone only after the server confirms it. Repeated uploads
    are recognised by the record's ID.
 3. The server judges the points in time order and adds up the distance between accepted ones. The
    rules are described in [`backend/app/services/gps.py`](backend/app/services/gps.py). Rejected
@@ -61,6 +61,26 @@ managers those of their regions. The app shows a trip on a map as well, with the
 Routes can be placed on roads and paths with a Valhalla server of your own. This is off by default;
 see [docs/route-matching.md](docs/route-matching.md).
 
+## Live map and insights
+
+The portal's live map asks for new positions every 3 seconds. A new point is uploaded as soon as
+it is recorded, but how often one is recorded is the interval: with one a minute, a marker moves
+once a minute. A position counts as live for twice the interval plus 30 seconds. After that it is
+grey and marked "last seen", also when the browser itself loses its connection.
+
+Insights show each day's start and end, distance, travel and stopped time, stops and gaps, and
+compare engineers and regions by day, week and month. They are worked out in the background, about
+a minute after the points arrive, by the `interruption-checker` service. They come from phone
+locations only: **indicators, not proof of a sales visit**.
+
+| Term | Meaning |
+|---|---|
+| Stop | The phone stayed within the radius for at least the time, without a gap |
+| Travel | Tracked time that is neither a stop nor a gap; short halts are included |
+| Gap | A silence long enough to break the route |
+| Coverage | Share of expected locations that arrived and could be used; comparisons show the average of the days. Not the share of a sales area visited: regions have no borders in this system |
+| Repeated route | A trip of a kilometre or more of which at least 80% follows another trip of the 30 days before it, within 100 to 200 m. The way back along the same road counts too |
+
 ## Values that need a decision
 
 These have working defaults, which are starting points for field tests and not approved values. An
@@ -74,6 +94,10 @@ administrator changes them in the portal, under Admin > Tracking settings.
 | Fastest plausible speed | 55 m/s (198 km/h) |
 | Silence after which the route is broken | 15 min |
 | Silence after which an interruption alert is raised | 20 min |
+| Stop: radius and shortest time | 100 m, 10 min |
+| Highlight a long stop from | 60 min |
+| Highlight coverage below | 80% |
+| Highlight a repeated route from | 80% |
 
 Also open: the map provider (`MAP_TILE_URL`; the default public OpenStreetMap server is for
 development only, and it can see which map areas are viewed, in the portal and in the app), production sign-in (the built-in one is for development), how long location history is

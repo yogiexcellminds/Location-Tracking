@@ -40,11 +40,12 @@ class HealthTest {
 
     @Test
     fun `backoff grows, stays bounded and never reaches zero`() {
-        assertEquals(300_000L, TrackingService.uploadDelay(0))
+        assertEquals(0L, TrackingService.uploadDelay(0, savingBattery = false))
+        assertEquals(300_000L, TrackingService.uploadDelay(0, savingBattery = true))
         repeat(50) { failures ->
-            val delay = TrackingService.uploadDelay(failures + 1)
+            val delay = TrackingService.uploadDelay(failures + 1, savingBattery = false)
             assert(delay in 15_000L..1_800_000L) { "failure $failures gave $delay" }
         }
-        assert(TrackingService.uploadDelay(50) >= 900_000L)
+        assert(TrackingService.uploadDelay(50, savingBattery = false) >= 900_000L)
     }
 }

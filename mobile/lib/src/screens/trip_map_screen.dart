@@ -69,7 +69,7 @@ class _TripMapScreenState extends ConsumerState<TripMapScreen> {
     _updating = true;
     try {
       final tracker = ref.read(trackerPlatformProvider);
-      // Normally the phone uploads every few minutes, to save battery.
+      // With little battery left, the phone uploads only every five minutes.
       if (_inProgress) await tracker.sync();
       final route = await tracker.tripRoute(widget.trip.id);
       if (!mounted || _loading) return;

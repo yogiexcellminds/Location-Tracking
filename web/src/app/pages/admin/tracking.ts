@@ -63,6 +63,46 @@ const FIELDS: {
     min: 0,
     max: 1440,
   },
+  {
+    key: 'stop_radius_m',
+    label: 'Size of a stop (metres)',
+    hint: 'Insights count a stop when a phone stays within this distance. Applies to past days too.',
+    unit: 1,
+    min: 30,
+    max: 1000,
+  },
+  {
+    key: 'stop_seconds',
+    label: 'Shortest stop (minutes)',
+    hint: 'Shorter halts count as travel. Applies to past days too.',
+    unit: 60,
+    min: 2,
+    max: 240,
+  },
+  {
+    key: 'long_stop_seconds',
+    label: 'Highlight stops from (minutes)',
+    hint: 'Days with a stop at least this long are marked "Long stop".',
+    unit: 60,
+    min: 5,
+    max: 1440,
+  },
+  {
+    key: 'low_coverage_percent',
+    label: 'Highlight coverage below (%)',
+    hint: 'Coverage is the share of expected locations that arrived and could be used.',
+    unit: 1,
+    min: 1,
+    max: 100,
+  },
+  {
+    key: 'repeated_route_percent',
+    label: 'Highlight repeated routes from (%)',
+    hint: 'How much of a trip must match another one of the 30 days before it.',
+    unit: 1,
+    min: 50,
+    max: 100,
+  },
 ];
 
 @Component({

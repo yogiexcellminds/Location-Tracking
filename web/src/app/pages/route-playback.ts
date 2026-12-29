@@ -64,7 +64,7 @@ export class RoutePlayback {
   protected readonly counted = computed(
     () => this.track()?.stretches.reduce((sum, { points }) => sum + points.length, 0) ?? 0,
   );
-  /** Gaps and alerts in one list, so a gap can be read next to what happened on the phone. */
+  /** Gaps, stops and alerts in one list, so a gap can be read next to what happened on the phone. */
   protected readonly happenings = computed(() => {
     const gaps = (this.track()?.gaps ?? []).map((gap) => ({
       at: gap.from.at,
@@ -81,7 +81,18 @@ export class RoutePlayback {
         more: row.source_type === 'INFERRED' ? 'inferred, not reported by the phone' : '',
         alert: true,
       }));
-    return [...gaps, ...alerts].sort((a, b) => a.at - b.at);
+    const stops = (this.loaded()?.stops ?? [])
+      .filter((stop) => !trip || stop.session_id === trip.trip_id)
+      .map((stop) => {
+        const [from, to] = [Date.parse(stop.started_at), Date.parse(stop.ended_at)];
+        return {
+          at: from,
+          text: 'Stopped',
+          more: `until ${this.format.time(to)}, ${duration(to - from)}`,
+          alert: false,
+        };
+      });
+    return [...gaps, ...stops, ...alerts].sort((a, b) => a.at - b.at);
   });
 
   protected readonly clock = linkedSignal(() => this.track()?.start ?? 0);

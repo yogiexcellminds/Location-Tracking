@@ -20,7 +20,10 @@ export interface Filters {
   status?: string;
   kind?: string;
   code?: string;
+  period?: Period;
 }
+
+export type Period = 'day' | 'week' | 'month';
 
 export interface Page<T> {
   total: number;
@@ -112,6 +115,59 @@ export interface Route {
   /** Those with points on the day, in time order. */
   trips: TripRow[];
   points: RoutePoint[];
+  stops: StopRow[];
+}
+
+/** Where a phone stayed for a while. Not proof that a customer was visited. */
+export interface StopRow {
+  session_id: string;
+  started_at: string;
+  ended_at: string;
+  latitude: number;
+  longitude: number;
+}
+
+export type LiveStatus = 'MOVING' | 'STOPPED' | 'OFFLINE' | 'NOT_TRACKING';
+
+/** An engineer's latest usable position; the fields about it are null if there never was one. */
+export interface LiveRow extends Person {
+  status: LiveStatus;
+  /** The position is current. If not, it is only where the engineer was last seen. */
+  live: boolean;
+  /** The phone is in touch, although it may have no usable location. */
+  connected: boolean;
+  interval_seconds: number | null;
+  recorded_at: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  speed_mps: number | null;
+  battery_percent: number | null;
+  today_distance_m: number;
+}
+
+/** A row of the activity reports. Those by day, engineer and region fill the fields they have. */
+export interface ActivityRow extends Person {
+  date: string;
+  period: string;
+  days: number;
+  engineers: number;
+  distance_m: number;
+  success_rate: number | null;
+  started_at: string | null;
+  ended_at: string | null;
+  /** Null until the day has been worked out, about a minute after its points arrived. */
+  travel_seconds: number | null;
+  stopped_seconds: number | null;
+  stop_count: number | null;
+  longest_stop_seconds: number | null;
+  gap_count: number | null;
+  gap_seconds: number | null;
+  long_stop: boolean;
+  repeated_route: boolean;
+  low_coverage: boolean;
+  long_stop_days: number;
+  repeated_route_days: number;
+  low_coverage_days: number;
 }
 
 /** One Start and Stop of tracking in the app. */
@@ -196,4 +252,9 @@ export interface TrackingPolicy {
   gap_threshold_seconds: number;
   heartbeat_timeout_seconds: number;
   max_future_skew_seconds: number;
+  stop_radius_m: number;
+  stop_seconds: number;
+  long_stop_seconds: number;
+  low_coverage_percent: number;
+  repeated_route_percent: number;
 }

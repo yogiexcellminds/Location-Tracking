@@ -8,6 +8,7 @@ from datetime import UTC, date, datetime, timedelta
 
 from sqlalchemy import (
     Date,
+    DateTime,
     Select,
     String,
     and_,
@@ -24,12 +25,14 @@ from sqlalchemy import (
 from app.config import get_settings
 from app.models import (
     AppErrorLog,
+    DailyActivity,
     DailySummary,
     Device,
     DeviceEvent,
     Engineer,
     GpsPoint,
     Region,
+    Stop,
     TrackingAlert,
     TrackingSession,
     User,
@@ -263,6 +266,124 @@ def tracking_health(who: Select, first: date, last: date) -> Select:
             Engineer.employee_code,
             DailySummary.device_id,
         )
+    )
+
+
+def _activity(who: Select, first: date, last: date, policy: TrackingPolicy):
+    """One row per engineer and day. Distance and coverage are those of the other reports."""
+    day = (
+        select(
+            DailySummary.engineer_id,
+            DailySummary.summary_date.label("date"),
+            func.sum(DailySummary.total_distance_m).label("distance_m"),
+            func.sum(DailySummary.expected_intervals).label("expected"),
+            func.sum(DailySummary.successful_intervals).label("successful"),
+        )
+        .where(DailySummary.engineer_id.in_(who), DailySummary.summary_date.between(first, last))
+        .group_by(DailySummary.engineer_id, DailySummary.summary_date)
+        .subquery()
+    )
+    a = DailyActivity
+    return (
+        select(
+            day,
+            a.started_at,
+            a.ended_at,
+            a.travel_seconds,
+            a.stopped_seconds,
+            a.stop_count,
+            a.longest_stop_seconds,
+            a.gap_count,
+            a.gap_seconds,
+            a.repeated_trips,
+            func.coalesce(a.longest_stop_seconds >= policy.long_stop_seconds, False).label(
+                "long_stop"
+            ),
+            func.coalesce(a.repeated_trips > 0, False).label("repeated_route"),
+            func.coalesce(
+                100.0 * day.c.successful / func.nullif(day.c.expected, 0)
+                < policy.low_coverage_percent,
+                False,
+            ).label("low_coverage"),
+        )
+        .outerjoin(a, and_(a.engineer_id == day.c.engineer_id, a.activity_date == day.c.date))
+        .subquery()
+    )
+
+
+def daily_activity(who: Select, first: date, last: date, policy: TrackingPolicy) -> Select:
+    day = _activity(who, first, last, policy)
+    columns = [c for c in day.c if c.name not in ("engineer_id", "expected", "successful")]
+    return _people(
+        select(
+            *columns,
+            *_PERSON,
+            (100.0 * day.c.successful / func.nullif(day.c.expected, 0)).label("success_rate"),
+        ),
+        day.c.engineer_id,
+    ).order_by(day.c.date.desc(), User.display_name, Engineer.employee_code)
+
+
+def _compared(day, period: str) -> list:
+    """The columns both comparisons share. A week starts on Monday."""
+
+    def total(name: str):
+        return func.coalesce(func.sum(day.c[name]), 0).label(name)
+
+    def days_with(name: str):
+        return func.count().filter(day.c[name]).label(f"{name}_days")
+
+    return [
+        cast(func.date_trunc(period, cast(day.c.date, DateTime)), Date).label("period"),
+        func.count().label("days"),
+        total("distance_m"),
+        total("travel_seconds"),
+        total("stopped_seconds"),
+        total("stop_count"),
+        total("gap_count"),
+        total("gap_seconds"),
+        # Days count alike. Adding up intervals would let one phone that records every 5 seconds
+        # outweigh ten that record every minute.
+        func.avg(100.0 * day.c.successful / func.nullif(day.c.expected, 0)).label("success_rate"),
+        days_with("long_stop"),
+        days_with("repeated_route"),
+        days_with("low_coverage"),
+    ]
+
+
+def engineer_activity(
+    who: Select, first: date, last: date, period: str, policy: TrackingPolicy
+) -> Select:
+    day = _activity(who, first, last, policy)
+    columns = _compared(day, period)
+    return (
+        _people(select(*columns, *_PERSON), day.c.engineer_id)
+        .group_by(columns[0], *_PERSON)
+        .order_by(columns[0].desc(), func.sum(day.c.distance_m).desc(), User.display_name)
+    )
+
+
+def region_activity(
+    who: Select, first: date, last: date, period: str, policy: TrackingPolicy
+) -> Select:
+    """Activity counts for the region an engineer belongs to now. `days` are engineer days."""
+    day = _activity(who, first, last, policy)
+    columns = _compared(day, period)
+    region = func.coalesce(Region.region_name, "No region").label("region")
+    return (
+        select(*columns, region, func.count(day.c.engineer_id.distinct()).label("engineers"))
+        .join(Engineer, Engineer.engineer_id == day.c.engineer_id)
+        .outerjoin(Region, Region.region_id == Engineer.region_id)
+        .group_by(columns[0], Region.region_id, Region.region_name)
+        .order_by(columns[0].desc(), func.sum(day.c.distance_m).desc(), region)
+    )
+
+
+def stops_of_day(who: Select, day: date) -> Select:
+    return (
+        select(Stop.session_id, Stop.started_at, Stop.ended_at, Stop.latitude, Stop.longitude)
+        .where(Stop.engineer_id.in_(who), Stop.activity_date == day)
+        .order_by(Stop.started_at)
     )
 
 

@@ -261,3 +261,73 @@ tfoot td {
   overflow: hidden;
   clip-path: inset(50%);
 }
+
+/* A position on the live map, and its entry in the list and legend. */
+.pin {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 26px;
+  height: 26px;
+  font-size: 13px;
+  font-style: normal;
+  line-height: 1;
+  color: #fff;
+  background: #5a6775;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #1b253066;
+}
+.pin.moving {
+  background: #0a7a33;
+}
+.pin.stopped {
+  background: #b35c00;
+}
+.pin.old {
+  color: #3d4854;
+  background: #cfd6dd;
+}
+.pin.off {
+  background: #fff;
+}
+.pin.chosen {
+  box-shadow: 0 0 0 4px var(--accent);
+}
+.pin b {
+  position: absolute;
+  top: 27px;
+  padding: 0 0.3rem;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  color: var(--ink);
+  background: #ffffffd9;
+  border-radius: 3px;
+}
+.pin.old b {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+/* Links between the reports of one page. */
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-bottom: 1rem;
+}
+.tabs a {
+  padding: 0.35rem 0.8rem;
+  color: var(--ink);
+  text-decoration: none;
+  border: 1px solid var(--line);
+  border-radius: 1.2rem;
+  background: var(--surface);
+}
+.tabs a.active {
+  color: #fff;
+  background: var(--accent);
+  border-color: var(--accent);
+}

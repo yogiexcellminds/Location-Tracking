@@ -78,9 +78,11 @@ import { Auth } from './core/auth';
 export class Shell {
   protected readonly auth = inject(Auth);
   protected readonly links = [
+    { path: '/live', label: 'Live map' },
     { path: '/engineers', label: 'Engineers' },
     { path: '/trips', label: 'Trips' },
     { path: '/routes', label: 'Route playback' },
+    { path: '/insights', label: 'Insights' },
     { path: '/reports', label: 'Reports' },
     { path: '/alerts', label: 'Alerts' },
     { path: '/logs', label: 'Logs' },

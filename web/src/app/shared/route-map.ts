@@ -226,6 +226,6 @@ function latLng(point: TimedPoint): L.LatLngTuple {
   return [point.latitude, point.longitude];
 }
 
-function escapeHtml(text: string): string {
+export function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (character) => `&#${character.charCodeAt(0)};`);
 }
