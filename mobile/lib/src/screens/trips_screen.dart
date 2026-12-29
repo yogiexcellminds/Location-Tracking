@@ -7,6 +7,7 @@ import '../tracking/extra.dart';
 import '../tracking/tracker_platform.dart';
 import '../tracking/trip.dart';
 import 'fact.dart';
+import 'pins.dart';
 import 'trip_map_screen.dart';
 import 'trip_photos.dart';
 
@@ -25,7 +26,10 @@ String _duration(Duration duration) {
 
 /// The signed-in engineer's own trips, newest first.
 class TripsScreen extends ConsumerStatefulWidget {
-  const TripsScreen({super.key});
+  const TripsScreen({required this.onBack, super.key});
+
+  /// It is one of the main pages, so there is no page below it to return to.
+  final VoidCallback onBack;
 
   @override
   ConsumerState<TripsScreen> createState() => _TripsScreenState();
@@ -96,7 +100,20 @@ class _TripsScreenState extends ConsumerState<TripsScreen> {
     final tones = Tones.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('My trips'),
+        leading: BackButton(onPressed: widget.onBack),
+        title: const Column(
+          children: [
+            Text('My trips'),
+            Text(
+              appName,
+              style: TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w400,
+                color: Color(0xFFA9B8D0),
+              ),
+            ),
+          ],
+        ),
         actions: [
           IconButton(
             tooltip: 'Refresh',
@@ -191,7 +208,9 @@ class _Summary extends StatelessWidget {
   final void Function(TravelMode?) onChoose;
 
   String get _text {
-    final count = '${trips.length}${more ? ' latest' : ''} ${trips.length == 1 ? 'trip' : 'trips'}';
+    final count = more
+        ? '${trips.length} latest ${trips.length == 1 ? 'trip' : 'trips'}'
+        : '${trips.length} ${trips.length == 1 ? 'trip' : 'trips'} recorded';
     if (trips.isEmpty) return count;
     final month = DateFormat.yMMMM();
     final first = month.format(trips.last.startedAt);
@@ -224,18 +243,17 @@ class _Summary extends StatelessWidget {
               constraints: const BoxConstraints(minHeight: 44),
               padding: const EdgeInsets.only(left: 14, right: 8),
               decoration: BoxDecoration(
-                color: Theme.of(context).cardTheme.color,
+                color: colors.primary.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(99),
-                border: Border.all(color: colors.outlineVariant),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
                     only?.label ?? 'All trips',
-                    style: const TextStyle(fontWeight: FontWeight.w500),
+                    style: TextStyle(fontWeight: FontWeight.w500, color: colors.primary),
                   ),
-                  const Icon(Icons.arrow_drop_down),
+                  Icon(Icons.arrow_drop_down, color: colors.primary),
                 ],
               ),
             ),
@@ -265,7 +283,11 @@ class _TripCard extends StatelessWidget {
             padding: const EdgeInsets.all(16),
             child: Row(
               children: [
-                RoundIcon(Icons.location_on_outlined, tone: tones.cyan),
+                RoundIcon(
+                  const RouteIcon(size: 28, color: Color(0xFF06B6D4)),
+                  tone: tones.cyan,
+                  size: 52,
+                ),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(
@@ -282,11 +304,19 @@ class _TripCard extends StatelessWidget {
                         spacing: 8,
                         runSpacing: 6,
                         children: [
-                          Pill(_km(trip) ?? _distanceFollows),
+                          Pill(
+                            _km(trip) ?? _distanceFollows,
+                            icon: const RouteIcon(size: 16),
+                            tone: tones.cyan,
+                          ),
                           if (ended == null)
                             Pill('In progress', tone: tones.good)
                           else
-                            Pill(_duration(ended.difference(trip.startedAt))),
+                            Pill(
+                              _duration(ended.difference(trip.startedAt)),
+                              icon: const Icon(Icons.schedule),
+                              tone: tones.cyan,
+                            ),
                         ],
                       ),
                     ],
@@ -405,7 +435,7 @@ class _TripScreenState extends ConsumerState<TripScreen> {
           children: [
             Row(
               children: [
-                Expanded(child: Text(name, style: Theme.of(context).textTheme.titleLarge)),
+                Expanded(child: Text(name, style: Theme.of(context).textTheme.headlineSmall)),
                 const SizedBox(width: 8),
                 IconButton.outlined(
                   tooltip: 'Change name',
@@ -433,14 +463,20 @@ class _TripScreenState extends ConsumerState<TripScreen> {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _Tile('Distance', _km(trip) ?? '—'),
+                  _Tile(const RouteIcon(size: 18), 'Distance', _km(trip) ?? '—'),
                   const SizedBox(width: 8),
                   _Tile(
+                    const Icon(Icons.timer_outlined),
                     'Duration',
                     ended == null ? '—' : _duration(ended.difference(trip.startedAt)),
                   ),
                   const SizedBox(width: 8),
-                  _Tile('Mode', trip.travelMode?.label ?? '—', dot: trip.travelMode != null),
+                  _Tile(
+                    Icon(modeIcon(trip.travelMode ?? TravelMode.driving)),
+                    'Mode',
+                    trip.travelMode?.label ?? '—',
+                    dot: trip.travelMode != null,
+                  ),
                 ],
               ),
             ),
@@ -452,7 +488,7 @@ class _TripScreenState extends ConsumerState<TripScreen> {
                   if (trip.distanceM == null) const Fact('Distance', 'Follows after upload'),
                   if (trip.matching case final matching? when matching.matchedDistanceM > 0)
                     Fact(
-                      'Along roads and paths',
+                      'Along roads & paths',
                       '${(matching.distanceM / 1000).toStringAsFixed(2)} km',
                     ),
                   Fact('Started', timeText(trip.startedAt)),
@@ -474,10 +510,17 @@ class _TripScreenState extends ConsumerState<TripScreen> {
   }
 }
 
+IconData modeIcon(TravelMode mode) => switch (mode) {
+  TravelMode.walking => Icons.directions_walk,
+  TravelMode.running => Icons.directions_run,
+  TravelMode.driving => Icons.directions_car_outlined,
+};
+
 /// One of the main figures of a trip.
 class _Tile extends StatelessWidget {
-  const _Tile(this.label, this.value, {this.dot = false});
+  const _Tile(this.icon, this.label, this.value, {this.dot = false});
 
+  final Widget icon;
   final String label;
   final String value;
   final bool dot;
@@ -492,24 +535,40 @@ class _Tile extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    label,
-                    style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontSize: 13),
-                  ),
-                ),
-                const SizedBox(height: 6),
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Row(
                     children: [
+                      IconTheme(
+                        data: IconThemeData(size: 18, color: theme.colorScheme.primary),
+                        child: icon,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        label,
+                        style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontSize: 13),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 8),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    children: [
+                      Text(
+                        value,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
                       if (dot) ...[
+                        const SizedBox(width: 8),
                         const Icon(Icons.circle, size: 9, color: Brand.cyan),
-                        const SizedBox(width: 6),
                       ],
-                      Text(value, style: theme.textTheme.titleMedium),
                     ],
                   ),
                 ),

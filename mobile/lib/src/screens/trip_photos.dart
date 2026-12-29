@@ -24,6 +24,7 @@ class TripPhotos extends ConsumerWidget {
       for (final extra in extras)
         if (extra.kind == ExtraKind.tripPhoto && extra.tripId == tripId) extra.id: extra,
     };
+    final colors = Theme.of(context).colorScheme;
     final sending = waiting.values.where((extra) => extra.progress != null).firstOrNull;
     final refused = waiting.values.where((extra) => extra.error != null).firstOrNull;
     return Card(
@@ -34,7 +35,8 @@ class TripPhotos extends ConsumerWidget {
           children: [
             Row(
               children: [
-                Expanded(child: Text('Photos', style: Theme.of(context).textTheme.titleMedium)),
+                Text('Photos', style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(width: 10),
                 Pill(
                   photos.isEmpty ? '0 photos' : '${photos.length} of $maxTripPhotos',
                   tone: photos.isEmpty ? null : Tones.of(context).cyan,
@@ -64,7 +66,11 @@ class TripPhotos extends ConsumerWidget {
               ExtraProgress(extra),
             if (photos.isNotEmpty) const SizedBox(height: 12),
             OutlinedButton.icon(
-              icon: const Icon(Icons.add_a_photo_outlined),
+              style: OutlinedButton.styleFrom(
+                backgroundColor: colors.primary.withValues(alpha: 0.07),
+                side: BorderSide(color: colors.primary.withValues(alpha: 0.4), width: 1.5),
+              ),
+              icon: const Icon(Icons.photo_camera_outlined),
               label: const Text('Add photo'),
               onPressed: photos.length >= maxTripPhotos
                   ? null

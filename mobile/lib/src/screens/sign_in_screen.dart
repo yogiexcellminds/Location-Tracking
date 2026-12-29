@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../theme.dart';
 import '../tracking/tracker_platform.dart';
+import 'pins.dart';
 
 class SignInScreen extends ConsumerStatefulWidget {
   const SignInScreen({super.key});
@@ -73,35 +74,59 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   Widget _sheet(BuildContext context) {
     final theme = Theme.of(context);
     String? required(String? value) => value == null || value.trim().isEmpty ? 'Required' : null;
+    const label = TextStyle(fontWeight: FontWeight.w600);
+    InputDecoration field(String hint, IconData icon, {Widget? eye}) {
+      final line = OutlineInputBorder(
+        borderRadius: BorderRadius.circular(99),
+        borderSide: BorderSide(color: theme.colorScheme.outlineVariant, width: 1.5),
+      );
+      return InputDecoration(
+        hintText: hint,
+        hintStyle: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+        prefixIcon: Padding(
+          padding: const EdgeInsets.only(left: 16, right: 10),
+          child: Icon(icon, color: theme.colorScheme.onSurfaceVariant),
+        ),
+        suffixIcon: eye,
+        border: line,
+        enabledBorder: line,
+      );
+    }
+
     return Container(
       alignment: Alignment.topCenter,
-      decoration: BoxDecoration(
-        color: theme.cardTheme.color,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-      ),
+      color: theme.cardTheme.color,
       child: SafeArea(
         top: false,
         child: Container(
           constraints: const BoxConstraints(maxWidth: 440),
-          padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
+          padding: const EdgeInsets.fromLTRB(24, 4, 24, 24),
           child: Form(
             key: _form,
             child: AutofillGroup(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  Text('Sign In', style: theme.textTheme.headlineSmall),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Welcome back! Enter your details to access your field route.',
+                    style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
+                  ),
+                  const SizedBox(height: 20),
+                  const ExcludeSemantics(child: Text('Username', style: label)),
+                  const SizedBox(height: 6),
                   TextFormField(
                     controller: _username,
                     validator: required,
                     autofillHints: const [AutofillHints.username],
                     autocorrect: false,
                     textInputAction: TextInputAction.next,
-                    decoration: const InputDecoration(
-                      labelText: 'Username',
-                      prefixIcon: Icon(Icons.person_outline),
-                    ),
+                    decoration: field('Enter your username', Icons.person_outline),
                   ),
                   const SizedBox(height: 16),
+                  const ExcludeSemantics(child: Text('Password', style: label)),
+                  const SizedBox(height: 6),
                   TextFormField(
                     controller: _password,
                     validator: required,
@@ -111,10 +136,11 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                     enableSuggestions: false,
                     autofillHints: const [AutofillHints.password],
                     onFieldSubmitted: (_) => _submit(),
-                    decoration: InputDecoration(
-                      labelText: 'Password',
-                      prefixIcon: const Icon(Icons.lock_outline),
-                      suffixIcon: IconButton(
+                    decoration: field(
+                      'Enter your password',
+                      Icons.key_outlined,
+                      eye: IconButton(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
                         tooltip: _passwordVisible ? 'Hide password' : 'Show password',
                         icon: Icon(
                           _passwordVisible
@@ -134,16 +160,28 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                     const SizedBox(height: 12),
                   ],
                   FilledButton(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(64, 52),
+                      shape: const StadiumBorder(),
+                    ),
                     onPressed: _busy ? null : _submit,
                     child: Text(_busy ? 'Signing in…' : 'Sign in'),
                   ),
                   const SizedBox(height: 20),
-                  Text(
-                    'Your location is recorded only between Start tracking and Stop tracking.',
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.lock, size: 16, color: theme.colorScheme.outline),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          'Location is recorded only while tracking is on',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -155,123 +193,66 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   }
 }
 
-/// The name of the app on a drawn city map.
+/// The name of the app on a city map, which is drawn and shows no real place.
 class _Hero extends StatelessWidget {
   const _Hero();
 
   @override
-  Widget build(BuildContext context) => CustomPaint(
-    painter: const _CityPainter(),
-    child: Container(
-      alignment: Alignment.center,
-      constraints: BoxConstraints(minHeight: MediaQuery.sizeOf(context).height * 0.38),
-      child: SafeArea(
-        bottom: false,
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                decoration: const BoxDecoration(
-                  shape: BoxShape.circle,
-                  boxShadow: [BoxShadow(color: Color(0x6622D3EE), blurRadius: 36)],
+  Widget build(BuildContext context) => Stack(
+    clipBehavior: Clip.none,
+    children: [
+      Container(
+        alignment: Alignment.center,
+        constraints: BoxConstraints(minHeight: MediaQuery.sizeOf(context).height * 0.4),
+        decoration: const BoxDecoration(
+          image: DecorationImage(image: AssetImage('assets/images/city.webp'), fit: BoxFit.cover),
+        ),
+        child: const SafeArea(
+          bottom: false,
+          child: Padding(
+            // The form covers the lower edge.
+            padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + _overlap),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                GlowingPin(),
+                SizedBox(height: 8),
+                Text(
+                  appName,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 36,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.5,
+                  ),
                 ),
-                child: const Icon(Icons.location_on, size: 64, color: Brand.cyan),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                appName,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 32,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.5,
+                SizedBox(height: 2),
+                Text(
+                  'Sales Field Tracking',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Brand.cyan, fontSize: 16),
                 ),
-              ),
-              const SizedBox(height: 4),
-              const Text(
-                'Sales Field Tracking',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Color(0xFFB6C4DA), fontSize: 15),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
-    ),
+      // The top of the form, with the map beside its round corners. A pixel more leaves no gap.
+      Positioned(
+        left: 0,
+        right: 0,
+        bottom: -1,
+        height: _overlap + 1,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: Theme.of(context).cardTheme.color,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(_overlap)),
+          ),
+        ),
+      ),
+    ],
   );
 }
 
-/// Streets, a few main roads and one route, faint enough to read the name on them.
-class _CityPainter extends CustomPainter {
-  const _CityPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final area = Offset.zero & size;
-    canvas
-      ..save()
-      ..clipRect(area)
-      ..drawRect(area, Paint()..color = Brand.navySoft)
-      ..save()
-      ..translate(size.width / 2, size.height / 2)
-      ..rotate(-0.35);
-    final street = Paint()
-      ..color = const Color(0xFF1D3458)
-      ..strokeWidth = 1.5;
-    final road = Paint()
-      ..color = const Color(0xFF2B456B)
-      ..strokeWidth = 5;
-    final reach = size.longestSide;
-    for (var i = -30; i <= 30; i++) {
-      final x = i * 34.0;
-      final y = i * 26.0;
-      canvas
-        ..drawLine(Offset(x, -reach), Offset(x, reach), i % 5 == 2 ? road : street)
-        ..drawLine(Offset(-reach, y), Offset(reach, y), i % 6 == 3 ? road : street);
-    }
-    canvas.restore();
-
-    Offset at(double x, double y) => Offset(size.width * x, size.height * y);
-    final stops = [at(0.06, 0.86), at(0.2, 0.62), at(0.14, 0.36), at(0.34, 0.2)];
-    final others = [at(0.7, 0.22), at(0.88, 0.4), at(0.8, 0.66), at(0.95, 0.84)];
-    final line = Paint()
-      ..color = Brand.cyan.withValues(alpha: 0.55)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 2.5
-      ..strokeJoin = StrokeJoin.round;
-    for (final route in [stops, others]) {
-      canvas.drawPath(Path()..addPolygon(route, false), line);
-      for (final stop in route) {
-        canvas
-          ..drawCircle(stop, 5, Paint()..color = Brand.navy)
-          ..drawCircle(stop, 3, Paint()..color = Brand.cyan);
-      }
-    }
-    // Darker in the middle, behind the name, and at the edge of the form.
-    canvas
-      ..drawRect(
-        area,
-        Paint()
-          ..shader = const RadialGradient(
-            colors: [Color(0xE60A162E), Color(0x330A162E)],
-            radius: 0.8,
-          ).createShader(area),
-      )
-      ..drawRect(
-        area,
-        Paint()
-          ..shader = const LinearGradient(
-            begin: Alignment(0, 0.4),
-            end: Alignment.bottomCenter,
-            colors: [Color(0x000A162E), Brand.navy],
-          ).createShader(area),
-      )
-      ..restore();
-  }
-
-  @override
-  bool shouldRepaint(_CityPainter oldDelegate) => false;
-}
+const _overlap = 28.0;
