@@ -1,6 +1,7 @@
 import 'package:fieldtracker/src/tracking/tracker_platform.dart';
 import 'package:fieldtracker/src/tracking/tracker_status.dart';
 import 'package:fieldtracker/src/tracking/trip.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -47,6 +48,21 @@ void main() {
     await tester.pump();
     expect(hidden(), isTrue);
     expect(find.text('secret'), findsOneWidget);
+  });
+
+  testWidgets('each way of travelling stays on one line on a small phone with large text', (
+    tester,
+  ) async {
+    await open(tester, FakeTracker(status(iphone: true)));
+    tester.view.physicalSize = const Size(320, 1400);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.35;
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    await tester.pump();
+    for (final word in ['Walking', 'Running', 'Driving']) {
+      final text = tester.renderObject<RenderParagraph>(find.text(word));
+      expect(text.size.width, greaterThanOrEqualTo(text.getMinIntrinsicWidth(double.infinity)));
+    }
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('tracking starts only when the phone is ready', (tester) async {

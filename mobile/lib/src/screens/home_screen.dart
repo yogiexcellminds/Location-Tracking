@@ -356,12 +356,25 @@ class _TrackingCard extends StatelessWidget {
                     for (final mode in TravelMode.values)
                       ButtonSegment(
                         value: mode,
-                        icon: Icon(switch (mode) {
-                          TravelMode.walking => Icons.directions_walk,
-                          TravelMode.running => Icons.directions_run,
-                          TravelMode.driving => Icons.directions_car,
-                        }),
-                        label: Text(mode.label),
+                        // Beside the word, the icon would leave too little room for it on an iPhone.
+                        label: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(switch (mode) {
+                                TravelMode.walking => Icons.directions_walk,
+                                TravelMode.running => Icons.directions_run,
+                                TravelMode.driving => Icons.directions_car,
+                              }),
+                              const SizedBox(height: 2),
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: Text(mode.label, softWrap: false),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                   ],
                   selected: {?mode},
@@ -424,7 +437,7 @@ class _SetupCard extends StatelessWidget {
           if (items.any((item) => item.blocking))
             TextButton(
               onPressed: () => onOpen(SettingsTarget.app),
-              child: const Text('Nothing happens? Open app settings'),
+              child: const Text('Nothing happens? Open app settings', textAlign: TextAlign.center),
             ),
           if (hasManufacturerSetting(phone))
             ListTile(

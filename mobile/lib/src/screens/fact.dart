@@ -33,7 +33,7 @@ class Fact extends StatelessWidget {
             child: Text(label, style: TextStyle(color: theme.colorScheme.onSurfaceVariant)),
           ),
           const SizedBox(width: 12),
-          Flexible(child: Text(value, textAlign: TextAlign.end)),
+          Expanded(child: Text(value, textAlign: TextAlign.end)),
         ],
       ),
     );
