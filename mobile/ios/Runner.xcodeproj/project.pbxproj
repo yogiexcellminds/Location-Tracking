@@ -26,6 +26,8 @@
 		F1E1D9072EC3CC0700C636F2 /* Tracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1E1D8072EC3CC0400C636F2 /* Tracker.swift */; };
 		F1E1D9082EC3CC0700C636F2 /* TrackerChannel.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1E1D8082EC3CC0400C636F2 /* TrackerChannel.swift */; };
 		F1E1D9092EC3CC0700C636F2 /* RouteCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1E1D8092EC3CC0400C636F2 /* RouteCache.swift */; };
+		F1E1D9A12EC3CC0700C636F2 /* Photos.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1E1D8A12EC3CC0400C636F2 /* Photos.swift */; };
+		F1E1D9A22EC3CC0700C636F2 /* Extras.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1E1D8A22EC3CC0400C636F2 /* Extras.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -79,6 +81,8 @@
 		F1E1D8072EC3CC0400C636F2 /* Tracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Tracker.swift; sourceTree = "<group>"; };
 		F1E1D8082EC3CC0400C636F2 /* TrackerChannel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackerChannel.swift; sourceTree = "<group>"; };
 		F1E1D8092EC3CC0400C636F2 /* RouteCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouteCache.swift; sourceTree = "<group>"; };
+		F1E1D8A12EC3CC0400C636F2 /* Photos.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Photos.swift; sourceTree = "<group>"; };
+		F1E1D8A22EC3CC0400C636F2 /* Extras.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Extras.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -158,6 +162,8 @@
 				F1E1D8032EC3CC0400C636F2 /* LocationSource.swift */,
 				F1E1D8042EC3CC0400C636F2 /* Phone.swift */,
 				F1E1D8092EC3CC0400C636F2 /* RouteCache.swift */,
+				F1E1D8A12EC3CC0400C636F2 /* Photos.swift */,
+				F1E1D8A22EC3CC0400C636F2 /* Extras.swift */,
 				F1E1D8052EC3CC0400C636F2 /* Store.swift */,
 				F1E1D8062EC3CC0400C636F2 /* SyncEngine.swift */,
 				F1E1D8072EC3CC0400C636F2 /* Tracker.swift */,
@@ -345,6 +351,8 @@
 				F1E1D9032EC3CC0700C636F2 /* LocationSource.swift in Sources */,
 				F1E1D9042EC3CC0700C636F2 /* Phone.swift in Sources */,
 				F1E1D9092EC3CC0700C636F2 /* RouteCache.swift in Sources */,
+				F1E1D9A12EC3CC0700C636F2 /* Photos.swift in Sources */,
+				F1E1D9A22EC3CC0700C636F2 /* Extras.swift in Sources */,
 				F1E1D9052EC3CC0700C636F2 /* Store.swift in Sources */,
 				F1E1D9062EC3CC0700C636F2 /* SyncEngine.swift in Sources */,
 				F1E1D9072EC3CC0700C636F2 /* Tracker.swift in Sources */,

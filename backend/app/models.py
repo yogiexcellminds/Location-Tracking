@@ -77,6 +77,8 @@ class Engineer(Base):
     engineer_type: Mapped[str]
     region_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("regions.region_id"))
     status: Mapped[str] = mapped_column(default="ACTIVE")
+    # The profile picture's file, services/photos.py.
+    photo_id: Mapped[uuid.UUID | None]
     user: Mapped[User] = relationship(back_populates="engineer")
 
 
@@ -107,8 +109,22 @@ class TrackingSession(Base):
     interval_seconds: Mapped[int]
     travel_mode: Mapped[str | None]
     status: Mapped[str] = mapped_column(default="ACTIVE")
+    # As the engineer typed it. services/reports.py names the trips without one.
+    name: Mapped[str | None]
     # Written and read by services/summaries.py only.
     assessed: Mapped[dict[str, Any] | None]
+
+
+class TripPhoto(Base):
+    __tablename__ = "trip_photos"
+    photo_id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    session_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("tracking_sessions.session_id"))
+    engineer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("engineers.engineer_id"))
+    width: Mapped[int]
+    height: Mapped[int]
+    size_bytes: Mapped[int]
+    uploaded_at: Mapped[datetime] = mapped_column(server_default=NOW)
+    deleted_at: Mapped[datetime | None]
 
 
 class GpsPoint(Base):

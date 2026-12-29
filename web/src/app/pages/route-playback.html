@@ -44,6 +44,12 @@
 @if (!engineer()) {
   <p class="notice">Choose an engineer to see their route.</p>
 } @else {
+  @if (person(); as person) {
+    <p class="person">
+      <app-avatar [name]="person.display_name" [code]="person.employee_code" />
+      {{ person.display_name }}
+    </p>
+  }
   <div class="layout">
     <section aria-label="Map">
       <app-route-map

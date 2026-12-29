@@ -1,5 +1,14 @@
-<div class="page-head"><h1>Live map</h1></div>
-<app-filter-bar [(filters)]="filters" [fields]="['region', 'engineer']">
+<div class="page-head"><h1>Live tracking</h1></div>
+<app-filter-bar [(filters)]="filters" [fields]="['region']">
+  <label
+    >Search
+    <input
+      type="search"
+      placeholder="Name, code or trip"
+      [value]="search()"
+      (input)="search.set($any($event.target).value)"
+    />
+  </label>
   <label
     >Status
     <select (change)="status.set($any($event.target).value)">
@@ -44,11 +53,16 @@
     @if (selected(); as row) {
       <div class="card" role="region" [attr.aria-label]="row.engineer">
         <button type="button" class="quiet" (click)="selectedId.set(null)">Close</button>
+        <app-avatar class="large" [name]="row.engineer" [code]="row.employee_code" />
         <h2>{{ row.engineer }}</h2>
         <span class="badge" [class]="look[row.status].tone">{{ look[row.status].label }}</span>
         <dl>
           <dt>Region</dt>
           <dd>{{ row.region ?? 'No region' }}</dd>
+          <dt>Trip</dt>
+          <dd>
+            <a [routerLink]="['/trips', row.trip_id]">{{ row.trip_name }}</a>
+          </dd>
           <dt>{{ row.live ? 'Last update' : 'Last seen' }}</dt>
           <dd>{{ format.dateTime(row.recorded_at) }}</dd>
           <dt>Speed</dt>
@@ -76,17 +90,20 @@
               [attr.aria-pressed]="row.engineer_id === selectedId()"
               (click)="selectedId.set(row.engineer_id)"
             >
-              <i class="pin" [class]="look[row.status].css" aria-hidden="true">{{
-                look[row.status].symbol
-              }}</i>
+              <app-avatar [name]="row.engineer" [code]="row.employee_code" />
               <span
                 >{{ row.engineer }}
                 <span class="sub">{{ look[row.status].label }}. {{ seen(row) }}</span></span
               >
+              <i class="pin" [class]="look[row.status].css" aria-hidden="true">{{
+                look[row.status].symbol
+              }}</i>
             </button>
           </li>
         } @empty {
-          <li class="notice">Nobody matches these filters.</li>
+          <li class="notice">
+            {{ all().length ? 'Nobody matches these filters.' : 'Nobody is tracking now.' }}
+          </li>
         }
       </ul>
     } @else if (!error()) {

@@ -16,6 +16,9 @@ class TrackerException implements Exception {
 /// and LocationSource.swift.
 enum SettingsTarget { location, backgroundLocation, notifications, gps, battery, manufacturer, app }
 
+/// A finished picture as it was drawn: four bytes per pixel, red first.
+typedef Pixels = ({Uint8List rgba, int width, int height});
+
 /// Everything the UI can ask of the native tracker, which keeps working without the UI.
 abstract interface class TrackerPlatform {
   Stream<TrackerStatus> get status;
@@ -35,6 +38,20 @@ abstract interface class TrackerPlatform {
   /// With a [version], the phone keeps the route and shows it again without the server, for as
   /// long as the version stays the same.
   Future<TripRoute> tripRoute(String id, {String? version});
+
+  /// These four are stored on the phone at once and uploaded when it is online.
+  Future<void> renameTrip(String id, String name);
+
+  /// For a trip, or without [tripId] for the engineer's profile.
+  Future<void> addPhoto(Pixels photo, {String? tripId});
+  Future<void> deletePhoto(String id);
+  Future<void> removeProfilePhoto();
+
+  /// Sends everything again that waits or was refused.
+  Future<void> retryExtras();
+
+  /// The picture's file. A [small] one is enough for a thumbnail.
+  Future<Uint8List> photo(String id, {required bool small});
 
   /// Checks phone settings again and resumes tracking if the phone had stopped it.
   Future<void> refresh();
@@ -94,12 +111,31 @@ class ChannelTrackerPlatform implements TrackerPlatform {
   Future<void> logError(String code, String message) =>
       _call('logError', {'code': code, 'message': message});
 
-  Future<Map<String, Object?>> _read(String method, Map<String, Object?> arguments) async =>
-      jsonDecode((await _call(method, arguments))!) as Map<String, Object?>;
+  @override
+  Future<void> renameTrip(String id, String name) => _call('renameTrip', {'id': id, 'name': name});
+  @override
+  Future<void> addPhoto(Pixels photo, {String? tripId}) => _call('addPhoto', {
+    'tripId': tripId,
+    'rgba': photo.rgba,
+    'width': photo.width,
+    'height': photo.height,
+  });
+  @override
+  Future<void> deletePhoto(String id) => _call('deletePhoto', {'id': id});
+  @override
+  Future<void> removeProfilePhoto() => _call('removeProfilePhoto');
+  @override
+  Future<void> retryExtras() => _call('retryExtras');
+  @override
+  Future<Uint8List> photo(String id, {required bool small}) async =>
+      (await _call<Uint8List>('photo', {'id': id, 'small': small}))!;
 
-  Future<String?> _call(String method, [Map<String, Object?>? arguments]) async {
+  Future<Map<String, Object?>> _read(String method, Map<String, Object?> arguments) async =>
+      jsonDecode((await _call<String>(method, arguments))!) as Map<String, Object?>;
+
+  Future<T?> _call<T>(String method, [Map<String, Object?>? arguments]) async {
     try {
-      return await _methods.invokeMethod<String>(method, arguments);
+      return await _methods.invokeMethod<T>(method, arguments);
     } on PlatformException catch (e) {
       throw TrackerException(e.message ?? 'Something went wrong. Try again.');
     }

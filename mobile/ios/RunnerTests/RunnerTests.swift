@@ -31,7 +31,10 @@ final class TrackerTests: XCTestCase {
       baseUrl: "https://server.test", accounts: accounts, configuration: configuration)
     tracker = Tracker(
       store: store, api: api, location: location,
-      routes: RouteCache(folder: folder.appendingPathComponent("routes")))
+      routes: RouteCache(folder: folder.appendingPathComponent("routes")),
+      photos: Photos(
+        waiting: folder.appendingPathComponent("photos"),
+        copies: folder.appendingPathComponent("copies")))
   }
 
   private func send(_ at: Date, accuracy: Double = 8) {
@@ -297,6 +300,130 @@ final class TrackerTests: XCTestCase {
   func testThePhoneStartedInThePast() {
     XCTAssertLessThan(Phone.startedAt, Date())
   }
+
+  // MARK: Names and photos
+
+  private let trip = "11111111-2222-3333-4444-555555555555"
+  private let jpeg = Data(repeating: 7, count: 40_000)
+
+  private func photoCalls() -> [String] {
+    FakeServer.requests.map(\.path).filter { $0.contains("/photo") }
+  }
+
+  /// The uploads the tracker starts by itself have to come to rest.
+  private func untilNothingWaits() async throws {
+    for _ in 0..<200 where !store.extras("asha").isEmpty {
+      try await Task.sleep(nanoseconds: 20_000_000)
+    }
+    XCTAssertTrue(store.extras("asha").isEmpty)
+  }
+
+  func testAPhotoAddedOfflineIsUploadedOnce() async throws {
+    FakeServer.offline = true
+    try tracker.addPhoto(tripId: trip, jpeg)
+    let offline = await tracker.uploadExtras()
+    XCTAssertEqual(offline, .retry)
+    let id = try XCTUnwrap(store.extras("asha").first).id
+    // The first "process" also tries by itself, which must be over before it is replaced.
+    try await Task.sleep(nanoseconds: 200_000_000)
+
+    try open()
+    var shown = try await tracker.photo(id, small: true)
+    XCTAssertEqual(shown, jpeg)
+    FakeServer.offline = false
+    await tracker.uploadExtras()
+    await tracker.uploadExtras()
+    try await untilNothingWaits()
+    XCTAssertEqual(Set(photoCalls()), ["PUT /mobile/trips/\(trip)/photos/\(id)"])
+    XCTAssertEqual(photoCalls().count, 1)
+    // Still shown without asking the server.
+    FakeServer.offline = true
+    shown = try await tracker.photo(id, small: false)
+    XCTAssertEqual(shown, jpeg)
+  }
+
+  func testLocationsGoFirstAndAFailingPhotoDoesNotHoldThemUp() async throws {
+    try await tracker.startTracking("WALKING")
+    await tracker.uploadNow()
+    FakeServer.photoStatus = 502
+    FakeServer.requests = []
+    FakeServer.offline = true
+    send(Date())
+    try tracker.addPhoto(tripId: trip, jpeg)
+    FakeServer.offline = false
+    let first = await tracker.uploadExtras()
+    XCTAssertEqual(first, .retry)
+    let paths = FakeServer.requests.map(\.path)
+    let point = try XCTUnwrap(paths.firstIndex(of: "POST /locations/batch"))
+    let photo = try XCTUnwrap(paths.firstIndex { $0.contains("/photos/") })
+    XCTAssertLessThan(point, photo)
+
+    send(Date().addingTimeInterval(60))
+    await tracker.uploadNow()
+    XCTAssertEqual(store.pendingCount("asha"), 0)
+    XCTAssertEqual(store.extras("asha").count, 1)
+  }
+
+  func testARefusedPhotoSaysWhyAndCanBeTriedAgain() async throws {
+    FakeServer.photoStatus = 409
+    try tracker.addPhoto(tripId: trip, jpeg)
+    await tracker.uploadExtras()
+    XCTAssertEqual(store.extras("asha").first?.error, "A trip has at most 10 photos.")
+    FakeServer.photoStatus = 204
+    tracker.retryExtras()
+    try await untilNothingWaits()
+  }
+
+  func testOnlyTheLastNameAndProfilePictureAreSent() async throws {
+    FakeServer.offline = true
+    for name in ["One", "Two"] { try tracker.renameTrip(trip, name) }
+    for _ in 0..<2 { try tracker.addPhoto(tripId: nil, jpeg) }
+    XCTAssertEqual(store.extras("asha").map(\.kind), [.tripName, .profilePhoto])
+    let picture = store.extras("asha")[1].id
+    FakeServer.offline = false
+    await tracker.uploadExtras()
+    try await untilNothingWaits()
+    let names = FakeServer.requests.compactMap { $0.body["name"] as? String }
+    XCTAssertEqual(names, ["Two"])
+    XCTAssertEqual(tracker.status()["photoId"] as? String, picture)
+    try tracker.removeProfilePhoto()
+    try await untilNothingWaits()
+    XCTAssertNil(store.text("photo_id"))
+  }
+
+  func testASignOutWaitsForThePhotos() async throws {
+    FakeServer.photoStatus = 502
+    try tracker.addPhoto(tripId: trip, jpeg)
+    await tracker.uploadExtras()
+    try await tracker.signOut()
+    XCTAssertNotNil(accounts.account)
+    FakeServer.photoStatus = 204
+    await tracker.uploadExtras()
+    XCTAssertNil(accounts.account)
+  }
+
+  func testTripsOpenWithoutAConnection() async throws {
+    _ = try await tracker.trips(offset: 0)
+    FakeServer.offline = true
+    let answer = Data(try await tracker.trips(offset: 0).utf8)
+    let json = try XCTUnwrap(JSONSerialization.jsonObject(with: answer) as? [String: Any])
+    XCTAssertEqual(json["offline"] as? Bool, true)
+    try await tracker.startTracking("WALKING")
+    try await tracker.stopTracking()
+    let recent = try XCTUnwrap(tracker.status()["recentTrips"] as? String)
+    XCTAssertTrue(recent.contains("endedAt"))
+  }
+
+  func testAPhotoIsDrawnAsASmallJpeg() throws {
+    let noise = Data((0..<1600 * 1200 * 4).map { _ in UInt8.random(in: 0...255) })
+    let drawn = try XCTUnwrap(Photos.jpeg(rgba: noise, width: 1600, height: 1200))
+    let image = try XCTUnwrap(UIImage(data: drawn))
+    XCTAssertEqual(image.size, CGSize(width: 1600, height: 1200))
+    let flat = Data(repeating: 200, count: 1600 * 1200 * 4)
+    XCTAssertLessThan(
+      try XCTUnwrap(Photos.jpeg(rgba: flat, width: 1600, height: 1200)).count, 900_000)
+    XCTAssertNil(Photos.jpeg(rgba: flat, width: 10, height: 10))
+  }
 }
 
 @MainActor
@@ -324,12 +451,14 @@ private final class FakeServer: URLProtocol {
   nonisolated(unsafe) static var offline = false
   nonisolated(unsafe) static var page = false
   nonisolated(unsafe) static var refusePoints = false
+  nonisolated(unsafe) static var photoStatus = 204
 
   static func reset() {
     requests = []
     offline = false
     page = false
     refusePoints = false
+    photoStatus = 204
   }
 
   override class func canInit(with _: URLRequest) -> Bool { true }
@@ -365,12 +494,15 @@ private final class FakeServer: URLProtocol {
         }
       ]
     }
-    let data =
-      Self.page
-      ? Data("<html>Sign in to this Wi-Fi</html>".utf8)
-      : try! JSONSerialization.data(withJSONObject: reply)
+    let page = Data("<html>Sign in to this Wi-Fi</html>".utf8)
+    let empty = path.hasPrefix("PUT ") || path.hasPrefix("DELETE ")
+    if path.hasPrefix("PUT "), Self.photoStatus == 409 {
+      reply = ["error": ["code": "TOO_MANY_PHOTOS", "message": "A trip has at most 10 photos."]]
+    }
+    let data = Self.page ? page : try! JSONSerialization.data(withJSONObject: reply)
     let response = HTTPURLResponse(
-      url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+      url: request.url!, statusCode: Self.page ? 200 : empty ? Self.photoStatus : 200,
+      httpVersion: nil, headerFields: nil)!
     client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
     client?.urlProtocol(self, didLoad: data)
     client?.urlProtocolDidFinishLoading(self)

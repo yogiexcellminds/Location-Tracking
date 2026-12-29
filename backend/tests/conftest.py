@@ -1,6 +1,7 @@
 """Tests need PostgreSQL with PostGIS. TEST_DATABASE_URL names a database they may wipe."""
 
 import os
+import tempfile
 import uuid
 from datetime import UTC, datetime, timedelta
 
@@ -11,6 +12,7 @@ os.environ["DATABASE_URL"] = os.environ.get(
 )
 os.environ["JWT_SECRET"] = "test-secret-that-is-long-enough-for-hs256"
 os.environ["ORG_TIMEZONE"] = "Asia/Kolkata"
+os.environ["PHOTO_FOLDER"] = tempfile.mkdtemp(prefix="photos-")
 
 from alembic import command  # noqa: E402
 from alembic.config import Config  # noqa: E402

@@ -143,6 +143,11 @@ export interface LiveRow extends Person {
   speed_mps: number | null;
   battery_percent: number | null;
   today_distance_m: number;
+  photo_id: string | null;
+  /** The trip in progress; null while not tracking. */
+  trip_id: string | null;
+  trip_name: string | null;
+  trip_started_at: string | null;
 }
 
 /** A row of the activity reports. Those by day, engineer and region fill the fields they have. */
@@ -206,8 +211,16 @@ export interface Matching {
   error: string | null;
 }
 
+export interface TripPhoto {
+  photo_id: string;
+  width: number;
+  height: number;
+  uploaded_at: string;
+}
+
 export interface Trip extends TripRow {
   points: RoutePoint[];
+  photos: TripPhoto[];
 }
 
 export interface UserRow {

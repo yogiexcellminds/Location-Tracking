@@ -21,6 +21,8 @@ class Settings(BaseSettings):
     # Places routes on roads and paths. Without it, trips show the recorded points only.
     valhalla_url: str = ""
     valhalla_timeout_seconds: float = Field(default=15, gt=0, le=120)
+    # Private: never a folder that a web server shows. Needs its own backup.
+    photo_folder: str = "photos"
     max_batch_records: int = 500
     max_body_bytes: int = 1_000_000
 

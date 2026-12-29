@@ -10,10 +10,11 @@ import { ExportButtons } from '../shared/export-buttons';
 import { FilterBar } from '../shared/filter-bar';
 import { LoadState } from '../shared/load-state';
 import { Pager } from '../shared/pager';
+import { Avatar } from '../shared/avatar';
 
 @Component({
   selector: 'app-alerts',
-  imports: [ExportButtons, FilterBar, LoadState, Pager, RouterLink],
+  imports: [Avatar, ExportButtons, FilterBar, LoadState, Pager, RouterLink],
   template: `
     <div class="page-head">
       <h1>Alerts</h1>
@@ -74,6 +75,7 @@ import { Pager } from '../shared/pager';
                     }
                   </td>
                   <td>
+                    <app-avatar [name]="row.engineer" [code]="row.employee_code" />
                     {{ row.engineer }}
                     <span class="sub"
                       >{{ row.employee_code }}, {{ row.region ?? 'no region' }}</span

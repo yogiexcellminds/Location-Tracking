@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.Base64
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
@@ -87,6 +88,24 @@ class LocalState(context: Context, private val box: SecretBox) {
     var deviceId: String?
         get() = prefs.getString("device_id", null)
         set(value) = put("device_id", value)
+
+    /** The profile picture the server has. */
+    var photoId: String?
+        get() = prefs.getString("photo_id", null)
+        set(value) = put("photo_id", value)
+
+    /** The latest trips this phone recorded, newest first. The server may lack them. */
+    fun recentTrips(username: String): JSONArray =
+        JSONArray(prefs.getString("recent_trips_$username", "[]"))
+
+    fun rememberTrip(username: String, session: ActiveSession, endedAt: Long?) {
+        val trip = JSONObject().put("id", session.id).put("startedAt", session.startedAt)
+            .put("endedAt", endedAt ?: JSONObject.NULL).put("intervalSeconds", session.intervalSeconds)
+            .put("travelMode", session.travelMode ?: JSONObject.NULL)
+        val others = recentTrips(username).let { all -> List(all.length()) { all.getJSONObject(it) } }
+            .filter { it.getString("id") != session.id }
+        put("recent_trips_$username", JSONArray((listOf(trip) + others).take(20)).toString())
+    }
 
     /** The organisation's interval, from the server. */
     var intervalSeconds: Int

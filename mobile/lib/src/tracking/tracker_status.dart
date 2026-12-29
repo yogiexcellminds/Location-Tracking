@@ -1,5 +1,7 @@
+import 'dart:convert';
 import 'dart:math';
 
+import 'extra.dart';
 import 'trip.dart';
 
 /// What the native tracker reports. See status() in Tracker.kt and Tracker.swift for each key.
@@ -19,6 +21,10 @@ class TrackerStatus {
     this.travelMode,
     this.displayName,
     this.employeeCode,
+    this.photoId,
+    this.extras = const [],
+    this.recentTrips = const [],
+    this.sessionId,
     this.sessionStartedAt,
     this.lastPointAt,
     this.lastSyncAt,
@@ -39,6 +45,16 @@ class TrackerStatus {
       signedIn: map['signedIn']! as bool,
       displayName: map['displayName'] as String?,
       employeeCode: map['employeeCode'] as String?,
+      photoId: map['photoId'] as String?,
+      extras: [
+        for (final extra in map['extras'] as List<Object?>? ?? const [])
+          Extra.fromMap(extra! as Map<Object?, Object?>),
+      ],
+      recentTrips: [
+        for (final trip in jsonDecode(map['recentTrips'] as String? ?? '[]') as List<Object?>)
+          Trip.fromPhone(trip! as Map<String, Object?>),
+      ],
+      sessionId: map['sessionId'] as String?,
       sessionStartedAt: time('sessionStartedAt'),
       intervalSeconds: map['intervalSeconds']! as int,
       organisationIntervalSeconds: map['organisationIntervalSeconds']! as int,
@@ -70,6 +86,16 @@ class TrackerStatus {
   final bool signedIn;
   final String? displayName;
   final String? employeeCode;
+
+  /// The profile picture the server has.
+  final String? photoId;
+
+  /// In the order in which they were made.
+  final List<Extra> extras;
+
+  /// The latest trips this phone recorded, which the server may not know yet.
+  final List<Trip> recentTrips;
+  final String? sessionId;
   final DateTime? sessionStartedAt;
 
   /// Of the current trip, or of the next one while tracking is off.
@@ -97,6 +123,22 @@ class TrackerStatus {
   final PhoneInfo phone;
 
   int get nextIntervalSeconds => chosenIntervalSeconds ?? organisationIntervalSeconds;
+
+  /// With what the engineer changed on this phone and the server does not know yet.
+  String? get currentPhotoId {
+    for (final extra in extras.reversed) {
+      if (extra.kind == ExtraKind.profilePhoto) return extra.id;
+      if (extra.kind == ExtraKind.profileRemove) return null;
+    }
+    return photoId;
+  }
+
+  String nameOf(Trip trip) =>
+      extras
+          .where((extra) => extra.kind == ExtraKind.tripName && extra.id == trip.id)
+          .lastOrNull
+          ?.name ??
+      trip.name;
 
   bool get sessionActive => sessionStartedAt != null;
 

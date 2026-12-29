@@ -8,3 +8,5 @@ build/
 .idea/
 .vscode/
 .DS_Store
+# Uploaded while the API runs without Docker.
+backend/photos/

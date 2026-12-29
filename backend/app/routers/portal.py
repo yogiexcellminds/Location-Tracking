@@ -15,7 +15,7 @@ from app.errors import ApiError
 from app.models import AuditLog, Engineer, Region, TrackingAlert, TrackingSession, User
 from app.security import is_admin, require_portal_user
 from app.services import alerts as alert_rules
-from app.services import exports, live, policy, reports, routes, scope
+from app.services import exports, live, photos, policy, reports, routes, scope
 from app.services.days import today
 
 router = APIRouter(tags=["portal"])
@@ -153,15 +153,43 @@ def live_positions(
     response: Response,
     engineer_id: uuid.UUID | None = None,
     region_id: uuid.UUID | None = None,
+    tracking: bool = False,
 ) -> dict[str, Any]:
-    """The latest position of each engineer. The portal asks again every few seconds, and what
-    the user may see is worked out anew each time."""
+    """The latest position of each engineer, or only of those with `tracking` on.
+
+    The portal asks again every few seconds, and what the user may see is worked out anew each time.
+    """
     response.headers["Cache-Control"] = "no-store"
     now = datetime.now(UTC)
     return {
         "now": now,
-        "items": live.positions(db, scope.engineers(user, engineer_id, region_id), now),
+        "items": live.positions(
+            db, scope.engineers(user, engineer_id, region_id), now, tracking=tracking
+        ),
     }
+
+
+@router.get("/engineer-photos")
+def list_engineer_photos(user: PortalUser, db: Db) -> dict[str, Any]:
+    """Which engineers have a profile picture. A changed picture has another ID."""
+    query = select(Engineer.engineer_id, Engineer.employee_code, Engineer.photo_id).where(
+        Engineer.photo_id.is_not(None), Engineer.engineer_id.in_(scope.engineers(user))
+    )
+    return {"items": _rows(db, query)}
+
+
+@router.get("/engineers/{engineer_id}/photo", response_class=Response)
+def get_engineer_photo(
+    engineer_id: uuid.UUID, user: PortalUser, db: Db, small: bool = False
+) -> Response:
+    photo_id = db.scalar(
+        select(Engineer.photo_id).where(
+            Engineer.engineer_id.in_(scope.engineers(user, engineer_id))
+        )
+    )
+    if photo_id is None:
+        raise photos.not_found()
+    return photos.reply(photo_id, small)
 
 
 @router.get("/routes")
@@ -200,7 +228,21 @@ def get_trip(trip_id: uuid.UUID, user: PortalUser, db: Db) -> dict[str, Any]:
     trip = db.execute(reports.trip(who, trip_id)).mappings().first()
     if trip is None:
         raise ApiError(404, "TRIP_NOT_FOUND", "Trip was not found.")
-    return {**trip, "points": _rows(db, reports.trip_points(who, trip_id))}
+    return {
+        **trip,
+        "points": _rows(db, reports.trip_points(who, trip_id)),
+        "photos": _rows(db, reports.trip_photos(trip_id)),
+    }
+
+
+@router.get("/trips/{trip_id}/photos/{photo_id}", response_class=Response)
+def get_trip_photo(
+    trip_id: uuid.UUID, photo_id: uuid.UUID, user: PortalUser, db: Db, small: bool = False
+) -> Response:
+    _visible_trip(db, user, trip_id)
+    if photo_id not in db.scalars(reports.trip_photos(trip_id)):
+        raise photos.not_found()
+    return photos.reply(photo_id, small)
 
 
 def _visible_trip(db: Session, user: User, trip_id: uuid.UUID) -> TrackingSession:

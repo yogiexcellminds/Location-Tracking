@@ -33,6 +33,7 @@ TEST_DATABASE_URL=postgresql+psycopg://tracking:tracking@localhost:5432/tracking
 | `app/services/matching.py` | Placing routes on roads and paths, without database access |
 | `app/services/routes.py` | The queue for matching, stored routes, and what maps draw |
 | `app/services/scope.py` | Which engineers a manager may see |
+| `app/services/photos.py` | Checking, cleaning and storing pictures in `PHOTO_FOLDER` (default `photos/`) |
 | `app/services/reports.py` | Queries behind the portal's tables and exports |
 | `app/services/exports.py` | Excel, CSV and PDF files |
 | `app/services/policy.py` | Configurable thresholds |
@@ -40,6 +41,8 @@ TEST_DATABASE_URL=postgresql+psycopg://tracking:tracking@localhost:5432/tracking
 
 ## Before production
 
+- Back up `PHOTO_FOLDER` as well as the database. A proxy in front must let 10 MB uploads through
+  (nginx: `client_max_body_size 11m`).
 - Replace the built-in sign-in with the chosen identity provider (`app/security.py`).
 - Put a TLS proxy in front, with rate limits, above all on `/api/v1/auth/token`.
 - Set `FORWARDED_ALLOW_IPS` to the proxy's address. Until then the audit log records the proxy's IP

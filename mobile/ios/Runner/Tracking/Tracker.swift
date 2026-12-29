@@ -34,7 +34,10 @@ final class Tracker {
     let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
     let tracker = Tracker(
       store: store, api: api, location: PhoneLocation(),
-      routes: RouteCache(folder: caches.appendingPathComponent("routes")))
+      routes: RouteCache(folder: caches.appendingPathComponent("routes")),
+      photos: Photos(
+        waiting: folder.appendingPathComponent("Photos"),
+        copies: caches.appendingPathComponent("photos")))
     shared = tracker
     tracker.watchPhone()
     tracker.reconcile(phoneStartedAt: Phone.startedAt)
@@ -50,9 +53,15 @@ final class Tracker {
   let api: ApiClient
   let location: LocationSource
   private let routes: RouteCache
+  private let photos: Photos
   private lazy var engine = SyncEngine(store: store, api: api) { [weak self] message in
     self?.log("WARNING", "SYNC_FAILED", message)
   }
+  private lazy var extras = ExtrasEngine(
+    store: store, api: api, photos: photos,
+    recordsSent: { [weak self] in await self?.recordsSent() ?? false },
+    onChange: { [weak self] in self?.onChange() },
+    onError: { [weak self] in self?.log("WARNING", "PHOTO_SYNC_FAILED", $0) })
 
   /// Called whenever something the UI shows may have changed.
   var onChange: () -> Void = {}
@@ -71,8 +80,9 @@ final class Tracker {
   private var uploading = false
   private let network = NWPathMonitor()
 
-  init(store: Store, api: ApiClient, location: LocationSource, routes: RouteCache) {
+  init(store: Store, api: ApiClient, location: LocationSource, routes: RouteCache, photos: Photos) {
     self.routes = routes
+    self.photos = photos
     self.store = store
     self.api = api
     self.location = location
@@ -102,32 +112,38 @@ final class Tracker {
   // MARK: Sign-in
 
   func signIn(username: String, password: String) async throws {
-    try await engine.whileIdle {
-      do {
-        guard let account = try await api.signIn(username: username, password: password) else {
-          throw TrackerFailure(message: "This account is not set up as an engineer.")
-        }
-        routes.clear()
-        api.account = account
-      } catch ApiFailure.refused(_, _, let message) {
-        throw TrackerFailure(message: message)
-      } catch is ApiFailure {
-        throw TrackerFailure(message: "Cannot reach the server. Check your internet connection.")
-      }
-      signInRequired = false
-      do {
-        try await engine.registerDevice()
-        try await engine.refreshConfiguration()
-      } catch {
-        api.account = nil
-        if case ApiFailure.refused(_, _, let message) = error {
-          throw TrackerFailure(message: message)
-        }
-        throw TrackerFailure(message: "The connection was lost. Try again.")
-      }
+    try await extras.whileIdle {
+      try await engine.whileIdle { try await replaceAccount(username, password) }
     }
     upload()
     onChange()
+  }
+
+  private func replaceAccount(_ username: String, _ password: String) async throws {
+    do {
+      guard let account = try await api.signIn(username: username, password: password) else {
+        throw TrackerFailure(message: "This account is not set up as an engineer.")
+      }
+      routes.clear()
+      photos.clearCopies()
+      try? store.set("photo_id", nil)
+      api.account = account
+    } catch ApiFailure.refused(_, _, let message) {
+      throw TrackerFailure(message: message)
+    } catch is ApiFailure {
+      throw TrackerFailure(message: "Cannot reach the server. Check your internet connection.")
+    }
+    signInRequired = false
+    do {
+      try await engine.registerDevice()
+      try await engine.refreshConfiguration()
+    } catch {
+      api.account = nil
+      if case ApiFailure.refused(_, _, let message) = error {
+        throw TrackerFailure(message: message)
+      }
+      throw TrackerFailure(message: "The connection was lost. Try again.")
+    }
   }
 
   func signOut() async throws {
@@ -137,6 +153,7 @@ final class Tracker {
     // Kept until the queue is empty, so that a sign-out without signal loses nothing.
     api.account?.signedOut = true
     routes.clear()
+    photos.clearCopies()
     onChange()
     await uploadNow()
   }
@@ -170,6 +187,7 @@ final class Tracker {
             ])
           try store.set("session", encoding: new)
           try store.set("travel_mode_\(owner)", travelMode)
+          try rememberTrip(owner, new, endedAt: nil)
           try store.set("last_point_at", nil)
           try store.set("closed_at", nil)
           try store.set("last_alive_at", encoding: new.startedAt)
@@ -202,6 +220,7 @@ final class Tracker {
         try store.add(
           owner: owner, .sessionEnd, id: session.id, sessionId: session.id,
           ["ended_at": iso(Date())])
+        try rememberTrip(owner, session, endedAt: Date())
         try store.set("session", nil)
         try store.set("health", nil)
       }
@@ -417,6 +436,7 @@ final class Tracker {
   func upload() {
     guard !uploading, let owner = api.account?.username,
       session != nil || api.account?.isSignedOut == true || store.pendingCount(owner) > 0
+        || store.pendingExtras(owner) > 0
     else { return }
     uploading = true
     Task { await uploadNow() }
@@ -440,8 +460,13 @@ final class Tracker {
       nextHeartbeat = Date(timeIntervalSinceNow: Self.heartbeatSeconds)
       await engine.heartbeat()
     }
-    if session == nil && result == .retry { UploadLater.schedule() }
     onChange()
+    if result == .done && extras.isDue { await uploadExtras() }
+    if session == nil, let owner = api.account?.username,
+      result == .retry || store.pendingExtras(owner) > 0
+    {
+      UploadLater.schedule()
+    }
     if token != .invalid { UIApplication.shared.endBackgroundTask(token) }
   }
 
@@ -458,12 +483,142 @@ final class Tracker {
     return limit / 2 + .random(in: 0..<limit / 2)
   }
 
+  // MARK: Trip names and photos
+
+  func renameTrip(_ id: String, _ name: String) throws { try addExtra(.tripName, id, name: name) }
+
+  /// For a trip, or without `tripId` for the engineer's profile.
+  func addPhoto(tripId: String?, _ jpeg: Data) throws {
+    let id = newId()
+    do { try photos.add(id, jpeg) } catch { throw Self.storageFull }
+    try addExtra(tripId == nil ? .profilePhoto : .tripPhoto, id, tripId: tripId)
+  }
+
+  func deletePhoto(_ id: String) throws {
+    photos.delete(id)
+    try addExtra(.photoDelete, id)
+  }
+
+  func removeProfilePhoto() throws { try addExtra(.profileRemove, "profile") }
+
+  /// Tries everything again that waits or was refused, without waiting for its turn.
+  func retryExtras() {
+    guard let owner = signedInUser else { return }
+    for extra in store.extras(owner) where extra.error != nil { try? store.setError(extra, nil) }
+    startExtras()
+  }
+
+  func photo(_ id: String, small: Bool) async throws -> Data {
+    if let photo = photos.get(id, small: small) { return photo }
+    let photo = try await explaining {
+      try await api.download("/mobile/photos/\(id)?small=\(small)")
+    }
+    photos.keepCopy(id, small: small, photo)
+    return photo
+  }
+
+  private static let storageFull = TrackerFailure(
+    message: "The phone's storage is full. Free some space and try again.")
+
+  private func addExtra(
+    _ kind: ExtraKind, _ id: String, tripId: String? = nil, name: String? = nil
+  ) throws {
+    guard let owner = signedInUser else { throw TrackerFailure(message: "Sign in first.") }
+    do {
+      let replaced = try store.addExtra(owner: owner, kind, id: id, tripId: tripId, name: name)
+      for old in replaced where old != id { photos.delete(old) }
+    } catch {
+      throw Self.storageFull
+    }
+    onChange()
+    startExtras()
+  }
+
+  private func startExtras() {
+    Task {
+      var token = UIBackgroundTaskIdentifier.invalid
+      token = UIApplication.shared.beginBackgroundTask {
+        UIApplication.shared.endBackgroundTask(token)
+        token = .invalid
+      }
+      if await uploadExtras() == .retry { UploadLater.schedule() }
+      if token != .invalid { UIApplication.shared.endBackgroundTask(token) }
+    }
+  }
+
+  @discardableResult
+  func uploadExtras() async -> SyncResult {
+    guard let owner = api.account?.username, store.pendingExtras(owner) > 0 else { return .done }
+    let renamed = store.extras(owner).filter { $0.kind == .tripName }
+    let result = await extras.upload()
+    if result == .done {
+      // The remembered answers still have the old names.
+      if !renamed.isEmpty { _ = try? await trips(offset: 0) }
+      for extra in renamed { _ = try? await trip(extra.id) }
+      // A sign-out waits for the last photo.
+      if api.account?.isSignedOut == true { _ = await engine.sync() }
+    }
+    return result
+  }
+
+  private func recordsSent() async -> Bool {
+    guard let owner = api.account?.username else { return false }
+    if store.pendingCount(owner) == 0 { return true }
+    return await engine.sync() == .done
+  }
+
   // MARK: Trip history
 
-  /// Trips live on the server, so one that is not uploaded yet is not in the list.
-  func read(_ path: String) async throws -> String {
+  /// The latest trips this phone recorded, newest first. The server may lack them.
+  private struct RecentTrip: Codable {
+    let id: String
+    let startedAt: Int
+    let endedAt: Int?
+    let intervalSeconds: Int
+    let travelMode: String?
+  }
+
+  private func rememberTrip(_ owner: String, _ trip: ActiveSession, endedAt: Date?) throws {
+    let key = "recent_trips_\(owner)"
+    let new = RecentTrip(
+      id: trip.id, startedAt: milliseconds(trip.startedAt), endedAt: endedAt.map(milliseconds),
+      intervalSeconds: trip.intervalSeconds, travelMode: trip.travelMode)
+    let others = (store.value(key) ?? [RecentTrip]()).filter { $0.id != trip.id }
+    try store.set(key, encoding: Array(([new] + others).prefix(20)))
+  }
+
+  /// Trips live on the server. Without a connection, `offline` marks the answer from before.
+  func trips(offset: Int) async throws -> String {
+    let path = "/mobile/trips?offset=\(offset)"
+    return offset == 0 ? try await readOrRemember("trips", path) : try await read(path)
+  }
+
+  func trip(_ id: String) async throws -> String {
+    try await readOrRemember("trip-\(id)", "/mobile/trips/\(id)")
+  }
+
+  private func readOrRemember(_ key: String, _ path: String) async throws -> String {
     do {
-      return String(decoding: try await api.call("GET", path), as: UTF8.self)
+      let answer = String(decoding: try await api.call("GET", path), as: UTF8.self)
+      routes.put(key, version: "1", answer)
+      return answer
+    } catch ApiFailure.offline {
+      guard let before = routes.get(key, version: "1"), before.hasPrefix("{") else {
+        return try await explaining { throw ApiFailure.offline }
+      }
+      return "{\"offline\":true," + before.dropFirst()
+    } catch {
+      return try await explaining { throw error }
+    }
+  }
+
+  func read(_ path: String) async throws -> String {
+    try await explaining { String(decoding: try await api.call("GET", path), as: UTF8.self) }
+  }
+
+  private func explaining<T>(_ request: () async throws -> T) async throws -> T {
+    do {
+      return try await request()
     } catch ApiFailure.refused(_, _, let message) {
       throw TrackerFailure(message: message)
     } catch ApiFailure.signInRequired {
@@ -493,6 +648,16 @@ final class Tracker {
       "signedIn": signedInUser != nil,
       "displayName": api.account?.displayName,
       "employeeCode": api.account?.employeeCode,
+      "photoId": store.text("photo_id"),
+      "extras": store.extras(owner).map { extra -> [String: Any?] in
+        [
+          "kind": extra.kind.rawValue, "id": extra.id, "tripId": extra.tripId,
+          "name": extra.name, "error": extra.error, "createdAt": extra.createdAt,
+          "progress": extras.progress.flatMap { $0.id == extra.id ? $0.sent : nil },
+        ]
+      },
+      "recentTrips": store.text("recent_trips_\(owner)") ?? "[]",
+      "sessionId": session?.id,
       "sessionStartedAt": session.map { milliseconds($0.startedAt) },
       "intervalSeconds": session?.intervalSeconds ?? chosenInterval ?? organisationInterval,
       "organisationIntervalSeconds": organisationInterval,

@@ -7,10 +7,11 @@ import { ExportButtons } from '../shared/export-buttons';
 import { FilterBar } from '../shared/filter-bar';
 import { LoadState } from '../shared/load-state';
 import { Pager } from '../shared/pager';
+import { Avatar } from '../shared/avatar';
 
 @Component({
   selector: 'app-logs',
-  imports: [ExportButtons, FilterBar, LoadState, Pager],
+  imports: [Avatar, ExportButtons, FilterBar, LoadState, Pager],
   template: `
     <div class="page-head">
       <h1>Logs</h1>
@@ -60,6 +61,7 @@ import { Pager } from '../shared/pager';
                   <td class="nowrap">{{ format.dateTime(row.occurred_at) }}</td>
                   <td class="nowrap">{{ format.dateTime(row.received_at) }}</td>
                   <td>
+                    <app-avatar [name]="row.engineer" [code]="row.employee_code" />
                     {{ row.engineer }} <span class="sub">{{ row.employee_code }}</span>
                   </td>
                   <td>

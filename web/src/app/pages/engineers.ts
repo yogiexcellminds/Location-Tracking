@@ -7,6 +7,7 @@ import { DeviceRow, Filters } from '../core/models';
 import { ExportButtons } from '../shared/export-buttons';
 import { FilterBar } from '../shared/filter-bar';
 import { LoadState } from '../shared/load-state';
+import { Avatar } from '../shared/avatar';
 
 const REFRESH_MS = 60_000;
 const STATUS = {
@@ -18,7 +19,7 @@ const STATUS = {
 
 @Component({
   selector: 'app-engineers',
-  imports: [ExportButtons, FilterBar, LoadState, RouterLink],
+  imports: [Avatar, ExportButtons, FilterBar, LoadState, RouterLink],
   template: `
     <div class="page-head">
       <h1>Engineers</h1>
@@ -58,6 +59,7 @@ const STATUS = {
             @for (row of rows(); track row.engineer_id + row.device_id) {
               <tr>
                 <td>
+                  <app-avatar [name]="row.engineer" [code]="row.employee_code" />
                   <a
                     routerLink="/routes"
                     [queryParams]="{ engineer: row.engineer_id, day: format.today() }"

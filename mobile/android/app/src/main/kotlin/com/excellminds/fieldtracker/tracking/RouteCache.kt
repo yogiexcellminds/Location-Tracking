@@ -5,8 +5,9 @@ import org.json.JSONObject
 import java.io.File
 
 /**
- * Routes of finished trips, so that a map opened before opens again at once. Android may empty this
- * folder at any time, and a file that cannot be read counts as missing.
+ * Routes of finished trips, so that a map opened before opens again at once, and the latest answers
+ * about trips, for when there is no connection. Android may empty this folder at any time, and a file
+ * that cannot be read counts as missing.
  */
 class RouteCache(context: Context, private val box: SecretBox) {
     private val folder = File(context.cacheDir, "routes")
@@ -34,7 +35,7 @@ class RouteCache(context: Context, private val box: SecretBox) {
     }
 
     private companion object {
-        const val MAX_ROUTES = 50
+        const val MAX_ROUTES = 100
         const val MAX_AGE_MS = 7 * 24 * 3_600_000L
     }
 }

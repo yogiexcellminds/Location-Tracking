@@ -291,12 +291,69 @@ tfoot td {
 .pin.off {
   background: #fff;
 }
-.pin.chosen {
+
+/* People on the live map: their picture or initial, and what they are doing in the corner. */
+.face {
+  border: 3px solid #5a6775;
+  border-radius: 50%;
+  background: #fff;
+}
+.face img,
+.face span {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  font-size: 18px;
+  font-weight: 600;
+  color: #fff;
+  border-radius: 50%;
+}
+.face i {
+  position: absolute;
+  right: -7px;
+  bottom: -7px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  font-size: 9px;
+  font-style: normal;
+  line-height: 1;
+  color: #fff;
+  background: #5a6775;
+  border: 2px solid #fff;
+  border-radius: 50%;
+}
+.face.moving {
+  border-color: #0a7a33;
+}
+.face.moving i {
+  background: #0a7a33;
+}
+.face.stopped {
+  border-color: #b35c00;
+}
+.face.stopped i {
+  background: #b35c00;
+}
+.face.old {
+  border-color: #aab4be;
+}
+.face.old img,
+.face.old span {
+  filter: grayscale(1);
+  opacity: 0.65;
+}
+.face.chosen {
   box-shadow: 0 0 0 4px var(--accent);
 }
-.pin b {
+.face b {
   position: absolute;
-  top: 27px;
+  top: 44px;
+  left: 50%;
+  translate: -50%;
   padding: 0 0.3rem;
   font-size: 12px;
   font-weight: 600;
@@ -306,9 +363,30 @@ tfoot td {
   background: #ffffffd9;
   border-radius: 3px;
 }
-.pin.old b {
+.face.old b {
   font-weight: 400;
   color: var(--muted);
+}
+.group {
+  display: grid;
+  place-items: center;
+  font-size: 15px;
+  font-weight: 700;
+  color: #fff;
+  background: #1b2530;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px #1b2530;
+}
+.group.old {
+  background: #6d7986;
+  box-shadow: 0 0 0 2px #6d7986;
+}
+.group-list {
+  display: grid;
+  gap: 0.35rem;
+  max-height: 14rem;
+  overflow-y: auto;
 }
 
 /* Links between the reports of one page. */
@@ -330,4 +408,9 @@ tfoot td {
   color: #fff;
   background: var(--accent);
   border-color: var(--accent);
+}
+
+td app-avatar,
+dd app-avatar {
+  margin-right: 0.4rem;
 }

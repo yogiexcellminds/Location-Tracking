@@ -52,20 +52,39 @@ see [mobile/README.md](mobile/README.md).
 
 ## Trips
 
-Each Start and Stop of tracking is one trip, named after its start and the engineer, such as
-`2026-12-25_07-10_Rahul`. Spaces in a name become hyphens. The name is worked out from the current
-display name, not stored, so correcting a person's name also corrects their trips. Engineers see
+Each Start and Stop of tracking is one trip, named after its start, such as
+`Trip, 29 Dec 2026, 10:30 AM`. Its engineer can give it another name of up to 60 characters, during
+the trip or later; the route, distance and time stay as they are. Engineers see
 their own trips in the app, under My trips; administrators see everyone's in the portal, and
 managers those of their regions. The app shows a trip on a map as well, with the same map provider as the portal. Route playback shows an engineer's whole day or one of its trips. A trip stays "in progress" until the phone has uploaded its end.
 
 Routes can be placed on roads and paths with a Valhalla server of your own. This is off by default;
 see [docs/route-matching.md](docs/route-matching.md).
 
-## Live map and insights
+## Photos
 
-The portal's live map asks for new positions every 3 seconds. A new point is uploaded as soon as
+Engineers can have a profile picture, and add up to 10 photos to each of their own trips. Without a
+picture, the first letter of the name is shown. Photos are cropped and turned on the phone and only
+the result is uploaded, as a JPG under 1 MB without hidden data such as the location. Without a
+connection they wait on the phone, and they never go before locations.
+
+The server accepts JPG, PNG and WebP up to 10 MB, checks what the file really is and stores its own
+clean copy. There are no public links: each request is checked. Engineers get their own photos,
+managers those of their regions, administrators all.
+
+The files are **not in the database**. Docker keeps them in the `photos` volume, otherwise they are
+in `PHOTO_FOLDER`; back them up together with the database. Copy the volume's files with:
+
+```sh
+docker compose cp api:/srv/photos ./photos-backup
+```
+
+## Live tracking and insights
+
+The portal's Live tracking page shows the engineers whose tracking is on, and asks for new positions every 3 seconds. A new point is uploaded as soon as
 it is recorded, but how often one is recorded is the interval: with one a minute, a marker moves
-once a minute. A position counts as live for twice the interval plus 30 seconds. After that it is
+once a minute. Below 20% battery and not charging, uploads are five minutes apart to save the
+battery, so those positions arrive later. A position counts as live for twice the interval plus 30 seconds. After that it is
 grey and marked "last seen", also when the browser itself loses its connection.
 
 Insights show each day's start and end, distance, travel and stopped time, stops and gaps, and

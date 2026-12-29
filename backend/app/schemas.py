@@ -1,8 +1,9 @@
+import unicodedata
 import uuid
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, StringConstraints
 
 from app.services.policy import Interval, TravelMode
 
@@ -67,6 +68,22 @@ class SessionStart(BaseModel):
 
 class SessionEnd(BaseModel):
     ended_at: AwareDatetime
+
+
+def _trip_name(value: str) -> str:
+    value = " ".join(value.split())
+    # Invisible characters, such as a zero-width space, do not make a name.
+    if all(unicodedata.category(c)[0] in "CZ" for c in value):
+        raise ValueError("The name is blank.")
+    if len(value) > 60:
+        raise ValueError("The name is longer than 60 characters.")
+    if any(unicodedata.category(c) == "Cc" for c in value):
+        raise ValueError("The name has characters that cannot be shown.")
+    return value
+
+
+class TripName(BaseModel):
+    name: Annotated[str, StringConstraints(max_length=500), AfterValidator(_trip_name)]
 
 
 class SessionOut(BaseModel):

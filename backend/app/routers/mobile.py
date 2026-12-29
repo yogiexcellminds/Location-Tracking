@@ -5,9 +5,9 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends, Header, Query
+from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from pydantic import BaseModel, ValidationError
-from sqlalchemy import Select, select
+from sqlalchemy import Select, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
@@ -23,6 +23,7 @@ from app.models import (
     GpsPoint,
     SyncBatch,
     TrackingSession,
+    TripPhoto,
 )
 from app.schemas import (
     Batch,
@@ -38,9 +39,10 @@ from app.schemas import (
     SessionEnd,
     SessionOut,
     SessionStart,
+    TripName,
 )
 from app.security import current_engineer
-from app.services import alerts, policy, reports, routes, summaries
+from app.services import alerts, photos, policy, reports, routes, summaries
 
 router = APIRouter(tags=["mobile"])
 
@@ -54,6 +56,7 @@ def configuration(engineer: CurrentEngineer, db: Db) -> dict[str, Any]:
     return {
         "interval_seconds": policy.load(db).interval_seconds,
         "interval_options": policy.INTERVALS,
+        "photo_id": engineer.photo_id,
     }
 
 
@@ -191,7 +194,115 @@ def get_own_trip(trip_id: uuid.UUID, engineer: CurrentEngineer, db: Db) -> dict[
         "area": None if south is None else [[south, west], [north, east]],
         "map": _map(),
         "matching": routes.state(db, trip_id),
+        "photos": [dict(row) for row in db.execute(reports.trip_photos(trip_id)).mappings()],
     }
+
+
+def _own_trip(db: Session, engineer: Engineer, trip_id: uuid.UUID) -> TrackingSession:
+    trip = _own_session(db, engineer, trip_id)
+    if trip is None:
+        raise ApiError(404, "TRIP_NOT_FOUND", "Trip was not found.")
+    return trip
+
+
+@router.patch("/mobile/trips/{trip_id}", status_code=204)
+def rename_trip(trip_id: uuid.UUID, body: TripName, engineer: CurrentEngineer, db: Db) -> None:
+    """Changes only the name: nothing is recalculated."""
+    _own_trip(db, engineer, trip_id).name = body.name
+
+
+async def _content(request: Request) -> bytes:
+    return await request.body()
+
+
+Content = Annotated[bytes, Depends(_content)]
+
+
+def _check_unused(db: Session, photo_id: uuid.UUID) -> None:
+    """The ID names a file, which must not replace somebody else's."""
+    if db.get(TripPhoto, photo_id) or db.scalar(
+        select(Engineer.engineer_id).where(Engineer.photo_id == photo_id)
+    ):
+        raise ApiError(409, "PHOTO_CONFLICT", "The photo is already in use.")
+
+
+@router.put("/mobile/trips/{trip_id}/photos/{photo_id}", status_code=204)
+def add_trip_photo(
+    trip_id: uuid.UUID, photo_id: uuid.UUID, engineer: CurrentEngineer, db: Db, content: Content
+) -> None:
+    """Sending the same photo again changes nothing, and does not bring back a deleted one."""
+    _own_trip(db, engineer, trip_id)
+    # One photo of a trip at a time, so that two together cannot pass the limit.
+    db.execute(
+        select(TrackingSession.session_id)
+        .where(TrackingSession.session_id == trip_id)
+        .with_for_update()
+    )
+    known = db.get(TripPhoto, photo_id)
+    if known:
+        if known.session_id != trip_id:
+            raise ApiError(409, "PHOTO_CONFLICT", "The photo belongs to another trip.")
+        return
+    _check_unused(db, photo_id)
+    count = db.scalar(
+        select(func.count()).where(TripPhoto.session_id == trip_id, TripPhoto.deleted_at.is_(None))
+    )
+    if count >= photos.MAX_PER_TRIP:
+        raise ApiError(409, "TOO_MANY_PHOTOS", f"A trip has at most {photos.MAX_PER_TRIP} photos.")
+    size = photos.save(photo_id, content)
+    db.add(
+        TripPhoto(
+            photo_id=photo_id,
+            session_id=trip_id,
+            engineer_id=engineer.engineer_id,
+            width=size.width,
+            height=size.height,
+            size_bytes=size.bytes,
+        )
+    )
+
+
+def _own_photo(db: Session, engineer: Engineer, photo_id: uuid.UUID) -> TripPhoto:
+    photo = db.get(TripPhoto, photo_id)
+    if photo is None or photo.engineer_id != engineer.engineer_id or photo.deleted_at:
+        raise photos.not_found()
+    return photo
+
+
+@router.get("/mobile/photos/{photo_id}", response_class=Response)
+def get_own_photo(
+    photo_id: uuid.UUID, engineer: CurrentEngineer, db: Db, small: bool = False
+) -> Response:
+    if photo_id != engineer.photo_id:
+        _own_photo(db, engineer, photo_id)
+    return photos.reply(photo_id, small)
+
+
+@router.delete("/mobile/photos/{photo_id}", status_code=204)
+def delete_own_photo(photo_id: uuid.UUID, engineer: CurrentEngineer, db: Db) -> None:
+    _own_photo(db, engineer, photo_id).deleted_at = datetime.now(UTC)
+    photos.delete(photo_id)
+
+
+@router.put("/mobile/profile/photo/{photo_id}", status_code=204)
+def set_profile_photo(
+    photo_id: uuid.UUID, engineer: CurrentEngineer, db: Db, content: Content
+) -> None:
+    old = engineer.photo_id
+    if photo_id == old:
+        return
+    _check_unused(db, photo_id)
+    photos.save(photo_id, content)
+    engineer.photo_id = photo_id
+    if old:
+        photos.delete(old)
+
+
+@router.delete("/mobile/profile/photo", status_code=204)
+def remove_profile_photo(engineer: CurrentEngineer, db: Db) -> None:
+    if engineer.photo_id:
+        photos.delete(engineer.photo_id)
+        engineer.photo_id = None
 
 
 def _map() -> dict[str, str]:

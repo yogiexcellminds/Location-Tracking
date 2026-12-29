@@ -6,10 +6,11 @@ import { Filters, TripRow } from '../core/models';
 import { FilterBar } from '../shared/filter-bar';
 import { LoadState } from '../shared/load-state';
 import { Pager } from '../shared/pager';
+import { Avatar } from '../shared/avatar';
 
 @Component({
   selector: 'app-trips',
-  imports: [FilterBar, LoadState, Pager, RouterLink],
+  imports: [Avatar, FilterBar, LoadState, Pager, RouterLink],
   template: `
     <div class="page-head">
       <h1>Trips</h1>
@@ -38,6 +39,7 @@ import { Pager } from '../shared/pager';
                     <a [routerLink]="['/trips', row.trip_id]">{{ row.name }}</a>
                   </td>
                   <td>
+                    <app-avatar [name]="row.engineer" [code]="row.employee_code" />
                     {{ row.engineer }}
                     <span class="sub"
                       >{{ row.employee_code }}, {{ row.region ?? 'no region' }}</span

@@ -16,6 +16,8 @@ class SyncEngine(
     private val state: LocalState,
     private val api: ApiClient,
     private val device: DeviceInfo,
+    /** Whether trip names or photos still need this sign-in. */
+    private val othersNeedSignIn: () -> Boolean,
     private val onError: (String) -> Unit,
 ) {
     /** Runs [change] while no upload is running, so records never go out under another account. */
@@ -72,6 +74,8 @@ class SyncEngine(
     fun refreshConfiguration() {
         val config = api.call("GET", "/mobile/configuration")
         state.intervalSeconds = config.getInt("interval_seconds")
+        // Older servers do not send it.
+        if (config.has("photo_id")) state.photoId = config.optText("photo_id")
         config.optJSONArray("interval_options")?.let { options ->
             state.intervalOptions = List(options.length()) { options.getInt(it) }
         }
@@ -80,6 +84,7 @@ class SyncEngine(
     private fun finishSignOut() {
         val account = state.account ?: return
         if (!account.signedOut || outbox.pendingCount(account.username) > 0) return
+        if (othersNeedSignIn()) return
         api.signOut(account.refreshToken)
         state.account = null
     }
@@ -137,6 +142,8 @@ class SyncEngine(
         // Without this, a reply that settles nothing would send the same batch forever.
         if (settled == 0) throw IOException("Server acknowledged none of the records")
     }
+
+    private fun JSONObject.optText(key: String) = if (isNull(key)) null else getString(key)
 
     private companion object {
         const val BATCH_SIZE = 100

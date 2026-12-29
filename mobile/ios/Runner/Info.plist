@@ -32,6 +32,10 @@
 	<array>
 		<string>com.excellminds.fieldtracker.upload</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>Take a photo for your profile or a trip.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Choose a photo for your profile or a trip.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>Between Start and Stop, your route is recorded and your organisation can see your location live, also while the phone is locked or you use another app. "Always" lets recording continue if iOS closes the app.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>

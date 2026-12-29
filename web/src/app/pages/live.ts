@@ -4,18 +4,21 @@ import { RouterLink } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { errorMessage, toParams } from '../core/api';
 import { Format, km } from '../core/format';
+import { Photos } from '../core/photos';
 import { Filters, LiveRow, LiveStatus } from '../core/models';
+import { Avatar } from '../shared/avatar';
 import { FilterBar } from '../shared/filter-bar';
 import { LIVE_LOOK, LiveMap } from '../shared/live-map';
 
 const REFRESH_MS = 3_000;
 /** Without a new answer for this long, nothing on screen may be called live. */
 const OUTDATED_MS = 15_000;
-const STATUSES = Object.keys(LIVE_LOOK) as LiveStatus[];
+/** Only people whose tracking is on are listed. */
+const STATUSES: LiveStatus[] = ['MOVING', 'STOPPED', 'OFFLINE'];
 
 @Component({
   selector: 'app-live',
-  imports: [FilterBar, LiveMap, RouterLink],
+  imports: [Avatar, FilterBar, LiveMap, RouterLink],
   templateUrl: './live.html',
   styleUrl: './live.css',
 })
@@ -25,12 +28,14 @@ export class Live {
   protected readonly look = LIVE_LOOK;
   protected readonly filters = signal<Filters>({});
   protected readonly status = signal('');
+  protected readonly search = signal('');
   protected readonly selectedId = signal<string | null>(null);
   protected readonly error = signal('');
   /** The answer, and when it came by this browser's clock. */
   private readonly answer = signal<{ items: LiveRow[]; at: number } | null>(null);
   private readonly clock = signal(Date.now());
   private readonly http = inject(HttpClient);
+  private readonly photos = inject(Photos);
   private request?: Subscription;
   private timer?: ReturnType<typeof setTimeout>;
 
@@ -47,9 +52,14 @@ export class Live {
       row.live ? { ...row, live: false, connected: false, status: 'OFFLINE' } : row,
     );
   });
-  protected readonly rows = computed(() =>
-    this.all().filter((row) => !this.status() || row.status === this.status()),
-  );
+  protected readonly rows = computed(() => {
+    const words = this.search().toLowerCase().split(/\s+/).filter(Boolean);
+    return this.all().filter((row) => {
+      if (this.status() && row.status !== this.status()) return false;
+      const text = [row.engineer, row.employee_code, row.region, row.trip_name].join(' ');
+      return words.every((word) => text.toLowerCase().includes(word));
+    });
+  });
   protected readonly selected = computed(() =>
     this.rows().find((row) => row.engineer_id === this.selectedId()),
   );
@@ -61,7 +71,9 @@ export class Live {
     })),
   );
   /** The map moves to show everyone when this changes, and otherwise stays where it is. */
-  protected readonly view = computed(() => JSON.stringify([this.filters(), this.status()]));
+  protected readonly view = computed(() =>
+    JSON.stringify([this.filters(), this.status(), this.search()]),
+  );
 
   constructor() {
     effect(() => {
@@ -88,10 +100,13 @@ export class Live {
     clearTimeout(this.timer);
     this.request?.unsubscribe();
     this.request = this.http
-      .get<{ items: LiveRow[] }>('/api/v1/live', { params: toParams(this.filters()) })
+      .get<{ items: LiveRow[] }>('/api/v1/live', {
+        params: { ...toParams(this.filters()), tracking: true },
+      })
       .subscribe({
         next: ({ items }) => {
           this.error.set('');
+          this.photos.learn(items);
           this.answer.set({ items, at: Date.now() });
           this.clock.set(Date.now());
           this.next();

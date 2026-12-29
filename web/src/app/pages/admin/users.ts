@@ -5,6 +5,7 @@ import { RegionRow, UserRow } from '../../core/models';
 import { Saving } from '../../core/saving';
 import { Dialog } from '../../shared/dialog';
 import { LoadState } from '../../shared/load-state';
+import { Avatar } from '../../shared/avatar';
 
 const URL = '/api/v1/admin/users';
 const ROLES = { ENGINEER: 'Engineer', MANAGER: 'Manager', ADMIN: 'Administrator' };
@@ -12,7 +13,7 @@ type Role = keyof typeof ROLES;
 
 @Component({
   selector: 'app-admin-users',
-  imports: [Dialog, LoadState],
+  imports: [Avatar, Dialog, LoadState],
   template: `
     <div class="page-head">
       <h1>Users</h1>
@@ -70,6 +71,9 @@ type Role = keyof typeof ROLES;
             @for (row of rows(); track row.user_id) {
               <tr>
                 <td>
+                  @if (row.employee_code; as code) {
+                    <app-avatar [name]="row.display_name" [code]="code" />
+                  }
                   {{ row.display_name }}
                   <span class="sub"
                     >{{ row.username }}{{ row.employee_code ? ', ' + row.employee_code : '' }}</span

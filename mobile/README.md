@@ -56,6 +56,8 @@ commands, through `TrackerChannel.kt` and `lib/src/tracking/tracker_platform.dar
 | `TrackingService.kt` | Foreground service: locations, setting changes, upload timing |
 | `Outbox.kt` | Encrypted, durable queue of records the server has not confirmed |
 | `SyncEngine.kt` | Uploads the queue in order |
+| `Extras.kt` | Trip names, photos and profile picture: a queue of their own, sent once no location waits |
+| `Photos.kt` | Turns an edited picture into a small JPG, and keeps pictures on the phone |
 | `SyncJob.kt` | Uploads what is left when tracking is off |
 | `Health.kt` | GPS, permission and battery settings, and the events their changes cause |
 | `RouteCache.kt` | Keeps the routes of finished trips, so that their maps open at once |
@@ -70,6 +72,9 @@ OnePlus phones. The manufacturer screens are undocumented and differ between ver
 Measure battery use as well: a full day at the interval you plan to use, once with this version and
 once with 0.4.0, which uploaded every five minutes. The portal shows it under Reports > Tracking
 health.
+
+The app asks for the camera only when someone chooses to take a photo; the gallery is the system's
+own picker and needs no permission. Editing is in `lib/src/screens/photo_editor.dart`.
 
 If the app is published on Google Play, the background location permission and the battery
 optimisation exemption both need a declaration and Google's approval.

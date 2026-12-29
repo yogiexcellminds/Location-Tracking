@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { Component, input } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { vi } from 'vitest';
 import { Auth } from '../core/auth';
 import { TripRow } from '../core/models';
 import { RouteMap } from '../shared/route-map';
@@ -96,7 +97,9 @@ describe('trips', () => {
       const fixture = TestBed.createComponent(TripDetails);
       fixture.componentRef.setInput('id', 't1');
       fixture.detectChanges();
-      server.expectOne('/api/v1/trips/t1').flush({ ...ended, travel_mode: 'DRIVING', points: [] });
+      server
+        .expectOne('/api/v1/trips/t1')
+        .flush({ ...ended, travel_mode: 'DRIVING', points: [], photos: [] });
       await settle();
       fixture.detectChanges();
       server.expectOne('/api/v1/trips/t1/route').flush(route);
@@ -125,6 +128,35 @@ describe('trips', () => {
       again!.click();
       expect(server.expectOne('/api/v1/trips/t1/match').request.method).toBe('POST');
     });
+  });
+
+  it('shows the photos of a trip as thumbnails, each opening in full', async () => {
+    HTMLDialogElement.prototype.showModal ??= () => undefined;
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:photo' }));
+    const fixture = TestBed.createComponent(TripDetails);
+    const page: HTMLElement = fixture.nativeElement;
+    fixture.componentRef.setInput('id', 't1');
+    fixture.detectChanges();
+    const photo = { width: 4, height: 3, uploaded_at: '2026-12-25T03:00:00Z' };
+    const photos = [
+      { ...photo, photo_id: 'p1' },
+      { ...photo, photo_id: 'p2' },
+    ];
+    server.expectOne('/api/v1/trips/t1').flush({ ...ended, points: [], photos });
+    await settle();
+    fixture.detectChanges();
+    // Requested with the user's sign-in, not by the browser as an open address.
+    for (const id of ['p1', 'p2'])
+      server.expectOne(`/api/v1/trips/t1/photos/${id}?small=true`).flush(new Blob(['x']));
+    fixture.detectChanges();
+    expect(page.querySelectorAll('app-trip-photos li img').length).toBe(2);
+    page.querySelector<HTMLButtonElement>('[aria-label="Open photo 2"]')!.click();
+    fixture.detectChanges();
+    server.expectOne('/api/v1/trips/t1/photos/p2').flush(new Blob(['x']));
+    fixture.detectChanges();
+    expect(page.querySelector('dialog img')!.getAttribute('src')).toBe('blob:photo');
+    expect(page.querySelector('dialog')!.textContent).toContain('2 of 2');
+    vi.unstubAllGlobals();
   });
 
   it('explains a trip that cannot be opened', async () => {

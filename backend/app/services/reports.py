@@ -35,6 +35,7 @@ from app.models import (
     Stop,
     TrackingAlert,
     TrackingSession,
+    TripPhoto,
     User,
 )
 from app.services.days import day_start, today
@@ -467,13 +468,19 @@ def logs(
     return query.order_by(entry.c.occurred_at.desc(), entry.c.log_id)
 
 
-def trips(who: Select, first: date | None = None, last: date | None = None) -> Select:
-    """One row per Start and Stop of tracking, newest first. A trip belongs to the day it started.
-
-    The name is worked out here and nowhere else, so every screen shows the same one.
-    """
+def trip_name():
+    """What every screen calls a trip. Only one the server does not know yet is named by the phone,
+    in the same way."""
     started = func.timezone(get_settings().org_timezone, TrackingSession.started_at)
-    person = func.regexp_replace(func.trim(User.display_name), r"\s+", "-", "g")
+    unnamed = func.concat("Trip, ", func.to_char(started, "FMDD Mon YYYY, FMHH12:MI AM"))
+    return func.coalesce(TrackingSession.name, unnamed)
+
+
+def trips(who: Select, first: date | None = None, last: date | None = None) -> Select:
+    """One row per Start and Stop of tracking, newest first.
+
+    A trip belongs to the day it started.
+    """
     distance = (
         select(func.coalesce(func.sum(GpsPoint.segment_distance_m), 0))
         .where(GpsPoint.session_id == TrackingSession.session_id)
@@ -483,7 +490,7 @@ def trips(who: Select, first: date | None = None, last: date | None = None) -> S
         _people(
             select(
                 TrackingSession.session_id.label("trip_id"),
-                func.concat(func.to_char(started, "YYYY-MM-DD_HH24-MI"), "_", person).label("name"),
+                trip_name().label("name"),
                 *_PERSON,
                 _DEVICE,
                 TrackingSession.started_at,
@@ -506,6 +513,14 @@ def trips(who: Select, first: date | None = None, last: date | None = None) -> S
 
 def trip(who: Select, trip_id: uuid.UUID) -> Select:
     return trips(who).where(TrackingSession.session_id == trip_id)
+
+
+def trip_photos(trip_id: uuid.UUID) -> Select:
+    return (
+        select(TripPhoto.photo_id, TripPhoto.width, TripPhoto.height, TripPhoto.uploaded_at)
+        .where(TripPhoto.session_id == trip_id, TripPhoto.deleted_at.is_(None))
+        .order_by(TripPhoto.uploaded_at, TripPhoto.photo_id)
+    )
 
 
 def trips_of_day(who: Select, day: date) -> Select:
