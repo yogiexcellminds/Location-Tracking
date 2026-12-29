@@ -9,6 +9,8 @@ from fastapi.responses import JSONResponse
 
 from app.config import get_settings
 
+MAX_PHOTO_BYTES = 10 * 1024 * 1024
+
 log = logging.getLogger("app")
 
 
@@ -35,8 +37,12 @@ def install(app: FastAPI) -> None:
         if request.method in ("POST", "PUT", "PATCH"):
             if length is None or not length.isdigit():
                 return _response(request, 411, "LENGTH_REQUIRED", "Content-Length is required.")
-            if int(length) > get_settings().max_body_bytes:
-                return _response(request, 413, "BODY_TOO_LARGE", "Request body is too large.")
+            photo = request.method == "PUT" and "/photo" in request.url.path
+            if int(length) > (MAX_PHOTO_BYTES if photo else get_settings().max_body_bytes):
+                message = (
+                    "The photo is larger than 10 MB." if photo else "Request body is too large."
+                )
+                return _response(request, 413, "BODY_TOO_LARGE", message)
         try:
             response = await call_next(request)
         except Exception:

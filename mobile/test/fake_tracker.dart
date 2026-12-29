@@ -1,6 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:fieldtracker/src/app.dart';
+import 'package:fieldtracker/src/screens/add_photo.dart';
+import 'package:fieldtracker/src/tracking/extra.dart';
 import 'package:fieldtracker/src/tracking/tracker_platform.dart';
 import 'package:fieldtracker/src/tracking/tracker_status.dart';
 import 'package:fieldtracker/src/tracking/trip.dart';
@@ -24,8 +28,36 @@ class FakeTracker implements TrackerPlatform {
     if (failure case final failure?) throw failure;
   }
 
+  final _news = StreamController<TrackerStatus>.broadcast();
+
+  void report(TrackerStatus status) => _news.add(current = status);
+
   @override
-  Stream<TrackerStatus> get status => Stream.value(current);
+  Stream<TrackerStatus> get status async* {
+    yield current;
+    yield* _news.stream;
+  }
+
+  Pixels? added;
+  bool offline = false;
+
+  @override
+  Future<void> renameTrip(String id, String name) => _record('rename $id $name');
+  @override
+  Future<void> addPhoto(Pixels photo, {String? tripId}) {
+    added = photo;
+    return _record('photo $tripId');
+  }
+
+  @override
+  Future<void> deletePhoto(String id) => _record('delete $id');
+  @override
+  Future<void> removeProfilePhoto() => _record('remove picture');
+  @override
+  Future<void> retryExtras() => _record('retry');
+  @override
+  Future<Uint8List> photo(String id, {required bool small}) async => onePixel;
+
   @override
   Future<void> signIn(String username, String password) => _record('signIn $username');
   @override
@@ -44,7 +76,7 @@ class FakeTracker implements TrackerPlatform {
   Future<TripPage> trips({int offset = 0}) async {
     await _record('trips $offset');
     final rest = history.skip(offset);
-    return TripPage(rest.take(pageSize).toList(), more: rest.length > pageSize);
+    return TripPage(rest.take(pageSize).toList(), more: rest.length > pageSize, offline: offline);
   }
 
   @override
@@ -75,8 +107,15 @@ class FakeTracker implements TrackerPlatform {
   Future<void> logError(String code, String message) async {}
 }
 
-Widget testApp(FakeTracker tracker) => ProviderScope(
-  overrides: [trackerPlatformProvider.overrideWithValue(tracker)],
+final onePixel = base64Decode(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+);
+
+Widget testApp(FakeTracker tracker, {PickPhoto? pick}) => ProviderScope(
+  overrides: [
+    trackerPlatformProvider.overrideWithValue(tracker),
+    if (pick != null) pickPhotoProvider.overrideWithValue(pick),
+  ],
   child: const FieldTrackerApp(),
 );
 
@@ -94,11 +133,19 @@ TrackerStatus status({
   bool signInRequired = false,
   String manufacturer = 'Google',
   PhoneHealth health = const PhoneHealth(),
+  String? photoId,
+  List<Extra> extras = const [],
+  List<Trip> recentTrips = const [],
+  String? sessionId,
 }) => TrackerStatus(
   iphone: iphone,
   signedIn: signedIn,
   displayName: 'Asha Patil',
   employeeCode: 'SE-104',
+  photoId: photoId,
+  extras: extras,
+  recentTrips: recentTrips,
+  sessionId: sessionId,
   sessionStartedAt: sessionStartedAt,
   lastPointAt: lastPointAt,
   serviceRunning: serviceRunning,

@@ -48,17 +48,22 @@ private class FakeApi : Dispatcher() {
     @Volatile var sessionExpired = false
     @Volatile var acceptedToken = 1
     @Volatile var oldServer = false
+    @Volatile var photosFail = false
+    @Volatile var photoError: String? = null
+    val methods = CopyOnWriteArrayList<String>()
 
     override fun dispatch(request: RecordedRequest): MockResponse {
         if (!online) return MockResponse().setResponseCode(503).setBody("<html>unavailable</html>")
         val path = request.path!!.removePrefix("/api/v1")
-        val text = request.body.readUtf8()
+        val photo = request.getHeader("Content-Type") == "image/jpeg"
+        val text = request.body.readUtf8().let { if (photo) "" else it }
         val body = if (text.isEmpty()) JSONObject() else JSONObject(text)
         val authorization = request.getHeader("Authorization")
         if (!path.startsWith("/auth/") && authorization != "Bearer access-$acceptedToken") {
             return error(401, "UNAUTHENTICATED")
         }
         calls += Call(path, body, authorization)
+        methods += "${request.method} $path"
         return when {
             path == "/auth/token" -> json(
                 "access_token" to "access-$acceptedToken",
@@ -92,6 +97,12 @@ private class FakeApi : Dispatcher() {
                 json("results" to JSONArray(results))
             }
             path.startsWith("/tracking/sessions") -> json("status" to "ok")
+            photo && photosFail -> MockResponse().setResponseCode(502).setBody("<html>bad</html>")
+            photo && photoError != null -> error(409, photoError!!)
+            photo || request.method == "PATCH" && path.startsWith("/mobile/trips/") ||
+                request.method == "DELETE" -> MockResponse().setResponseCode(204)
+            path.startsWith("/mobile/photos/") ->
+                MockResponse().setHeader("Content-Type", "image/jpeg").setBody("from server")
             path.startsWith("/mobile/trips") -> json("path" to path)
             else -> error(404, "NOT_FOUND")
         }
@@ -444,5 +455,170 @@ class TrackerTest {
             started.map { "/tracking/sessions/$it" },
             api.paths().filter { it.startsWith("/tracking/sessions/") },
         )
+    }
+
+    // Names and photos
+
+    private val trip = "11111111-2222-3333-4444-555555555555"
+    private val jpeg = ByteArray(40_000) { 7 }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun waiting(of: Tracker = tracker) = of.status()["extras"] as List<Map<String, Any?>>
+    private fun photoCalls() = api.methods.filter { "/photo" in it }
+
+    /** The background threads the tracker starts by itself have to come to rest. */
+    private fun until(what: () -> Boolean) {
+        val end = System.currentTimeMillis() + 10_000
+        while (!what() && System.currentTimeMillis() < end) Thread.sleep(10)
+        assertTrue(what())
+    }
+
+    @Test
+    fun `a photo added offline survives a restart and is uploaded once`() {
+        tracker.signIn("Asha", "pw")
+        api.online = false
+        tracker.addPhoto(trip, jpeg)
+        assertEquals(SyncResult.RETRY, tracker.uploadExtras())
+        val id = waiting().single()["id"] as String
+
+        val restarted = newTracker()
+        assertTrue(restarted.photo(id, small = true).contentEquals(jpeg))
+        api.online = true
+        restarted.uploadExtras()
+        until { waiting(restarted).isEmpty() }
+        restarted.sync()
+        restarted.uploadExtras()
+        assertEquals(listOf("PUT /mobile/trips/$trip/photos/$id"), photoCalls())
+        // Still shown without asking the server.
+        api.online = false
+        assertTrue(restarted.photo(id, small = false).contentEquals(jpeg))
+    }
+
+    @Test
+    fun `an interrupted upload repeats the same photo id`() {
+        tracker.signIn("Asha", "pw")
+        api.photosFail = true
+        tracker.addPhoto(trip, jpeg)
+        assertEquals(SyncResult.RETRY, tracker.uploadExtras())
+        api.photosFail = false
+        tracker.uploadExtras()
+        until { waiting().isEmpty() }
+        assertTrue(photoCalls().size >= 2)
+        assertEquals(1, photoCalls().toSet().size)
+    }
+
+    @Test
+    fun `locations go before photos and are not held up by one that fails`() {
+        startedTracker()
+        tracker.sync()
+        api.photosFail = true
+        api.calls.clear()
+        tracker.recordLocation(point())
+        tracker.addPhoto(trip, jpeg)
+        assertEquals(SyncResult.RETRY, tracker.uploadExtras())
+        val paths = api.paths()
+        assertTrue(paths.indexOf("/locations/batch") < paths.indexOfFirst { "/photos/" in it })
+
+        tracker.recordLocation(point())
+        assertEquals(SyncResult.DONE, tracker.sync())
+        assertEquals(2, api.paths().count { it == "/locations/batch" })
+        assertEquals(1, waiting().size)
+    }
+
+    @Test
+    fun `a refused photo says why, does not block others and can be tried again`() {
+        tracker.signIn("Asha", "pw")
+        api.photoError = "TOO_MANY_PHOTOS"
+        tracker.addPhoto(trip, jpeg)
+        tracker.renameTrip(trip, "Mehta")
+        tracker.uploadExtras()
+        until { waiting().size == 1 }
+        assertEquals("TOO_MANY_PHOTOS", waiting().single()["error"])
+        assertTrue("PATCH /mobile/trips/$trip" in api.methods)
+        api.photoError = null
+        tracker.retryExtras()
+        until { waiting().isEmpty() }
+    }
+
+    @Test
+    fun `deleting a photo that never left the phone also tells the server`() {
+        tracker.signIn("Asha", "pw")
+        api.online = false
+        tracker.addPhoto(trip, jpeg)
+        val id = waiting().single()["id"] as String
+        tracker.deletePhoto(id)
+        assertEquals("PHOTO_DELETE", waiting().single()["kind"])
+        api.online = true
+        tracker.uploadExtras()
+        until { waiting().isEmpty() }
+        // The photo may have been on its way already, but the deletion comes last.
+        assertEquals("DELETE /mobile/photos/$id", photoCalls().last())
+    }
+
+    @Test
+    fun `only the last name and profile picture are sent`() {
+        tracker.signIn("Asha", "pw")
+        api.online = false
+        listOf("One", "Two").forEach { tracker.renameTrip(trip, it) }
+        repeat(2) { tracker.addPhoto(null, jpeg) }
+        assertEquals(listOf("TRIP_NAME", "PROFILE_PHOTO"), waiting().map { it["kind"] })
+        val picture = waiting().last()["id"]
+        api.online = true
+        tracker.uploadExtras()
+        until { waiting().isEmpty() }
+        assertEquals("Two", api.calls.single { it.body.has("name") }.body.getString("name"))
+        assertEquals(picture, tracker.status()["photoId"])
+        tracker.removeProfilePhoto()
+        until { waiting().isEmpty() }
+        assertNull(tracker.status()["photoId"])
+    }
+
+    @Test
+    fun `another engineer neither sees nor sends the photos of the first`() {
+        tracker.signIn("Asha", "pw")
+        api.photosFail = true
+        tracker.addPhoto(trip, jpeg)
+        tracker.uploadExtras()
+        tracker.signIn("Ravi", "pw")
+        api.photosFail = false
+        api.methods.clear()
+        assertTrue(waiting().isEmpty())
+        tracker.uploadExtras()
+        assertTrue(photoCalls().isEmpty())
+        tracker.signIn("Asha", "pw")
+        tracker.uploadExtras()
+        until { waiting().isEmpty() }
+        assertEquals(1, photoCalls().size)
+    }
+
+    @Test
+    fun `a sign-out waits for the photos`() {
+        tracker.signIn("Asha", "pw")
+        api.photosFail = true
+        tracker.addPhoto(trip, jpeg)
+        tracker.uploadExtras()
+        tracker.signOut()
+        assertTrue("/auth/logout" !in api.paths())
+        api.photosFail = false
+        tracker.uploadExtras()
+        until { "/auth/logout" in api.paths() }
+        assertNull(tracker.state.account)
+    }
+
+    @Test
+    fun `trips open without a connection and new ones are known at once`() {
+        tracker.signIn("Asha", "pw")
+        tracker.trips(0)
+        tracker.trip(trip)
+        api.online = false
+        server.shutdown()
+        assertTrue(tracker.trips(0).getBoolean("offline"))
+        assertTrue(tracker.trip(trip).getBoolean("offline"))
+        assertThrows(TrackerException::class.java) { tracker.trips(30) }
+        tracker.startTracking("WALKING")
+        tracker.stopTracking()
+        val recent = JSONArray(tracker.status()["recentTrips"] as String)
+        assertEquals(1, recent.length())
+        assertTrue(recent.getJSONObject(0).getLong("endedAt") > 0)
     }
 }

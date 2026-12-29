@@ -34,6 +34,8 @@ services:
     build: ./backend
     environment: *env
     ports: ["8000:8000"]
+    # Profile pictures and trip photos. Not in the database, so back this up as well.
+    volumes: [photos:/srv/photos]
     restart: unless-stopped
     depends_on:
       migrate: { condition: service_completed_successfully }
@@ -87,4 +89,5 @@ services:
 
 volumes:
   db:
+  photos:
   valhalla:

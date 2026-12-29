@@ -80,6 +80,18 @@ dd {
   border-bottom: 1px solid var(--line);
   border-radius: 0;
 }
+.people button span:not(.sub) {
+  flex: 1;
+}
+.people button .pin {
+  width: 22px;
+  height: 22px;
+  font-size: 11px;
+}
+.card dd {
+  text-align: right;
+  overflow-wrap: anywhere;
+}
 .people button.chosen {
   background: #e6effa;
 }

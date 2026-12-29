@@ -1,0 +1,65 @@
+import 'dart:typed_data';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../tracking/tracker_platform.dart';
+
+/// The phone keeps the files, so this only has to live as long as the picture is on screen.
+final photoProvider = FutureProvider.autoDispose.family<Uint8List, ({String id, bool small})>(
+  (ref, photo) => ref.read(trackerPlatformProvider).photo(photo.id, small: photo.small),
+  // Without a connection there is no use in asking over and over.
+  retry: (_, _) => null,
+);
+
+/// White is readable on each of them. The same list is in web/src/app/shared/avatar.ts.
+const _colours = [
+  Color(0xFF0B6E69),
+  Color(0xFFB3261E),
+  Color(0xFF6750A4),
+  Color(0xFF1F5FA8),
+  Color(0xFF8A4B08),
+  Color(0xFF2E6B2E),
+  Color(0xFFA0286A),
+  Color(0xFF4A5568),
+];
+
+Color avatarColour(String employeeCode) =>
+    _colours[employeeCode.codeUnits.fold(0, (sum, unit) => (sum * 31 + unit) % 997) %
+        _colours.length];
+
+String initialOf(String name) => name.trim().characters.firstOrNull?.toUpperCase() ?? '?';
+
+/// The engineer's picture, or the first letter of the name while there is none.
+class Avatar extends ConsumerWidget {
+  const Avatar({
+    required this.name,
+    required this.employeeCode,
+    required this.photoId,
+    this.radius = 18,
+    super.key,
+  });
+
+  final String name;
+  final String employeeCode;
+  final String? photoId;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final picture = switch (photoId) {
+      final id? => ref.watch(photoProvider((id: id, small: radius < 40))).value,
+      null => null,
+    };
+    return CircleAvatar(
+      radius: radius,
+      backgroundColor: avatarColour(employeeCode),
+      foregroundColor: Colors.white,
+      foregroundImage: picture == null ? null : MemoryImage(picture),
+      // The name is always written beside it.
+      child: ExcludeSemantics(
+        child: Text(initialOf(name), style: TextStyle(fontSize: radius)),
+      ),
+    );
+  }
+}

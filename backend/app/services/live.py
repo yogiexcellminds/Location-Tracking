@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.models import DailySummary, Device, Engineer, GpsPoint, Region, TrackingSession, User
 from app.services.days import today
+from app.services.reports import trip_name
 
 # Twice the interval, because one location can be late, and time for a slow connection.
 GRACE_SECONDS = 30
@@ -18,8 +19,12 @@ def fresh_seconds(interval_seconds: int) -> int:
     return 2 * interval_seconds + GRACE_SECONDS
 
 
-def positions(db: Session, who: Select, now: datetime | None = None) -> list[dict[str, Any]]:
-    """One row per active engineer. `status` is one of:
+def positions(
+    db: Session, who: Select, now: datetime | None = None, *, tracking: bool = False
+) -> list[dict[str, Any]]:
+    """One row per active engineer, or only those with a trip in progress if `tracking`.
+
+    `status` is one of:
 
     NOT_TRACKING  no trip is in progress
     OFFLINE       a trip is in progress, but no usable location arrived lately
@@ -30,6 +35,7 @@ def positions(db: Session, who: Select, now: datetime | None = None) -> list[dic
     trip = (
         select(
             TrackingSession.session_id,
+            trip_name().label("name"),
             TrackingSession.interval_seconds,
             TrackingSession.started_at,
             Device.last_sync_at,
@@ -88,7 +94,11 @@ def positions(db: Session, who: Select, now: datetime | None = None) -> list[dic
             User.display_name.label("engineer"),
             Engineer.employee_code,
             Region.region_name.label("region"),
+            Engineer.region_id,
+            Engineer.photo_id,
             trip.c.session_id.label("trip_id"),
+            trip.c.name.label("trip_name"),
+            trip.c.started_at.label("trip_started_at"),
             trip.c.interval_seconds,
             trip.c.last_sync_at,
             latest.c.session_id.label("position_trip_id"),
@@ -105,7 +115,7 @@ def positions(db: Session, who: Select, now: datetime | None = None) -> list[dic
         .select_from(Engineer)
         .join(User, User.user_id == Engineer.user_id)
         .outerjoin(Region, Region.region_id == Engineer.region_id)
-        .outerjoin(trip, true())
+        .join(trip, true(), isouter=not tracking)
         .outerjoin(latest, true())
         .where(and_(Engineer.engineer_id.in_(who), Engineer.status == "ACTIVE"))
         .order_by(User.display_name, Engineer.employee_code)

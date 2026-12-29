@@ -6,6 +6,8 @@ import { provideRouter } from '@angular/router';
 import { vi } from 'vitest';
 import { Auth } from '../core/auth';
 import { ActivityRow, LiveRow } from '../core/models';
+import { avatarColour, initialOf } from '../shared/avatar';
+import { grouped } from '../shared/grouping';
 import { LiveMap } from '../shared/live-map';
 import { Insights } from './insights';
 import { Live } from './live';
@@ -41,6 +43,10 @@ const asha: LiveRow = {
   speed_mps: 10,
   battery_percent: 64,
   today_distance_m: 12340,
+  photo_id: null,
+  trip_id: 't1',
+  trip_name: 'Visit to Mehta',
+  trip_started_at: '2026-12-29T04:00:00Z',
 };
 const ravi: LiveRow = {
   ...asha,
@@ -118,17 +124,16 @@ describe('live map and insights', () => {
     fixture.detectChanges();
     const card = root.querySelector('.card')!;
     const details = card.textContent!.replace(/\s+/g, ' ');
-    for (const part of ['Asha', 'West', '36 km/h', '64%', '12.34 km'])
+    for (const part of ['Asha', 'Visit to Mehta', 'West', '36 km/h', '64%', '12.34 km'])
       expect(details).toContain(part);
-    expect(card.querySelector('a')!.getAttribute('href')).toBe(
-      '/routes?engineer=e1&day=2026-12-29',
-    );
+    const links = [...card.querySelectorAll('a')].map((link) => link.getAttribute('href'));
+    expect(links).toEqual(['/trips/t1', '/routes?engineer=e1&day=2026-12-29']);
   });
 
   it('filters by status here and by region on the server', () => {
     const fixture = open([asha, ravi]);
     const root = fixture.nativeElement as HTMLElement;
-    const [region, , status] = root.querySelectorAll('select');
+    const [region, status] = root.querySelectorAll('select');
     status.value = 'OFFLINE';
     status.dispatchEvent(new Event('change'));
     fixture.detectChanges();
@@ -139,6 +144,64 @@ describe('live map and insights', () => {
     region.dispatchEvent(new Event('change'));
     fixture.detectChanges();
     expect(asked().request.params.get('region_id')).toBe('west');
+  });
+
+  it('asks only for people who are tracking, and says when there are none', () => {
+    const fixture = TestBed.createComponent(Live);
+    fixture.detectChanges();
+    const request = asked();
+    expect(request.request.params.get('tracking')).toBe('true');
+    request.flush({ items: [] });
+    fixture.detectChanges();
+    expect(text(fixture)).toContain('Nobody is tracking now.');
+  });
+
+  it('finds people by name, code and trip', () => {
+    const fixture = open([asha, { ...ravi, trip_name: 'Trip, 29 Dec 2026, 8:00 AM' }]);
+    const root = fixture.nativeElement as HTMLElement;
+    const search = root.querySelector<HTMLInputElement>('input[type=search]')!;
+    const found = (words: string) => {
+      search.value = words;
+      search.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      return [...root.querySelectorAll('.people button')].map((one) => one.textContent!.trim());
+    };
+    expect(found('mehta').length).toBe(1);
+    expect(found('mehta')[0]).toContain('Asha');
+    expect(found('RAVI west')[0]).toContain('Ravi');
+    expect(found('nobody')).toEqual([]);
+  });
+
+  it('shows the picture, and the initial again once it is removed', () => {
+    const local = vi.fn(() => 'blob:one');
+    const revoke = vi.fn();
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: local, revokeObjectURL: revoke }));
+    const fixture = open([{ ...asha, photo_id: 'p1' }]);
+    const face = () => (fixture.nativeElement as HTMLElement).querySelector('.people app-avatar')!;
+    expect(face().textContent!.trim()).toBe('A');
+    server
+      .expectOne('/api/v1/engineers/e1/photo?small=true&v=p1')
+      .flush(new Blob(['x'], { type: 'image/jpeg' }));
+    fixture.detectChanges();
+    expect(face().querySelector('img')!.getAttribute('src')).toBe('blob:one');
+    vi.advanceTimersByTime(3000);
+    asked().flush({ items: [asha] });
+    fixture.detectChanges();
+    expect(face().querySelector('img')).toBeNull();
+    expect(face().textContent!.trim()).toBe('A');
+    expect(revoke).toHaveBeenCalledWith('blob:one');
+    vi.unstubAllGlobals();
+  });
+
+  it('groups markers that would cover each other', () => {
+    const points = [0, 10, 100, 45].map((x) => ({ x, y: 0 }));
+    const groups = grouped(points, (point) => point, 40).map((group) => group.map(({ x }) => x));
+    expect(groups).toEqual([[0, 10], [100], [45]]);
+  });
+
+  it('gives the same colour as the app and one whole letter', () => {
+    expect(avatarColour('SE-104')).toBe(avatarColour('SE-104'));
+    expect([initialOf(' asha'), initialOf(''), initialOf('🙂x')]).toEqual(['A', '?', '🙂']);
   });
 
   it('stops asking when the page is left', () => {

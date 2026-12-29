@@ -5,11 +5,13 @@ import { Format, km, tripDuration } from '../core/format';
 import { Matching, RoadRoute, Trip } from '../core/models';
 import { buildTrack } from '../core/track';
 import { LoadState } from '../shared/load-state';
+import { Avatar } from '../shared/avatar';
 import { RouteMap } from '../shared/route-map';
+import { TripPhotos } from '../shared/trip-photos';
 
 @Component({
   selector: 'app-trip-details',
-  imports: [LoadState, RouteMap, RouterLink],
+  imports: [Avatar, LoadState, RouteMap, RouterLink, TripPhotos],
   template: `
     <p class="back"><a routerLink="/trips">All trips</a></p>
     <app-load-state [from]="resource" />
@@ -39,7 +41,10 @@ import { RouteMap } from '../shared/route-map';
           </p>
           <dl>
             <dt>Engineer</dt>
-            <dd>{{ trip.engineer }} ({{ trip.employee_code }})</dd>
+            <dd>
+              <app-avatar [name]="trip.engineer" [code]="trip.employee_code" />
+              {{ trip.engineer }} ({{ trip.employee_code }})
+            </dd>
             <dt>Region</dt>
             <dd>{{ trip.region ?? 'No region' }}</dd>
             <dt>Started</dt>
@@ -119,6 +124,9 @@ import { RouteMap } from '../shared/route-map';
           >
         </aside>
       </div>
+      @if (trip.photos.length) {
+        <app-trip-photos [tripId]="trip.trip_id" [photos]="trip.photos" />
+      }
     }
   `,
   styleUrl: './route-playback.css',

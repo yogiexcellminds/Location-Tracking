@@ -20,7 +20,7 @@ export const routes: Routes = [
       },
       {
         path: 'live',
-        title: 'Live map',
+        title: 'Live tracking',
         loadComponent: () => import('./pages/live').then((m) => m.Live),
       },
       { path: 'insights', pathMatch: 'full', redirectTo: 'insights/daily-activity' },

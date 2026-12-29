@@ -5,12 +5,13 @@ import { PhoneRow } from '../../core/models';
 import { Saving } from '../../core/saving';
 import { Dialog } from '../../shared/dialog';
 import { LoadState } from '../../shared/load-state';
+import { Avatar } from '../../shared/avatar';
 
 const URL = '/api/v1/admin/devices';
 
 @Component({
   selector: 'app-admin-phones',
-  imports: [Dialog, LoadState],
+  imports: [Avatar, Dialog, LoadState],
   template: `
     <div class="page-head"><h1>Phones</h1></div>
     <div class="filters">
@@ -62,6 +63,7 @@ const URL = '/api/v1/admin/devices';
             @for (row of rows(); track row.device_id) {
               <tr>
                 <td>
+                  <app-avatar [name]="row.engineer" [code]="row.employee_code" />
                   {{ row.engineer }}
                   <span class="sub">{{ row.employee_code }}</span>
                 </td>

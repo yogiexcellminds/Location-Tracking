@@ -1,9 +1,9 @@
 import Foundation
 
-/// Routes of finished trips, so that a map opened before opens again at once. iOS encrypts the files
-/// and may delete them at any time. Follows RouteCache.kt.
+/// Routes of finished trips, so that a map opened before opens again at once, and the latest answers
+/// about trips, for when there is no connection. iOS encrypts the files and may delete them at any time. Follows RouteCache.kt.
 struct RouteCache {
-  private static let maxRoutes = 50
+  private static let maxRoutes = 100
   private static let maxAge: TimeInterval = 7 * 24 * 3600
 
   let folder: URL

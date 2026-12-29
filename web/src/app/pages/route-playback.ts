@@ -6,6 +6,7 @@ import { Format, addDays, duration, km } from '../core/format';
 import { AlertRow, Page, Route } from '../core/models';
 import { advance, buildTrack, positionAt } from '../core/track';
 import { LoadState } from '../shared/load-state';
+import { Avatar } from '../shared/avatar';
 import { RouteMap } from '../shared/route-map';
 
 const SPEEDS = [
@@ -16,7 +17,7 @@ const SPEEDS = [
 
 @Component({
   selector: 'app-route-playback',
-  imports: [LoadState, RouteMap, RouterLink],
+  imports: [Avatar, LoadState, RouteMap, RouterLink],
   templateUrl: './route-playback.html',
   styleUrl: './route-playback.css',
 })
@@ -33,6 +34,9 @@ export class RoutePlayback {
   protected readonly km = km;
   protected readonly speeds = SPEEDS;
   protected readonly today = this.format.today();
+  protected readonly person = computed(() =>
+    this.me().engineers.find(({ engineer_id }) => engineer_id === this.engineer()),
+  );
   protected readonly date = computed(() => this.day() || this.today);
 
   protected readonly route = httpResource<Route>(() => {

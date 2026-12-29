@@ -1,4 +1,5 @@
 import 'package:flutter_map/flutter_map.dart';
+import 'package:intl/intl.dart';
 import 'package:latlong2/latlong.dart';
 
 /// Decides whether the server looks for footpaths or for roads that cars may use.
@@ -46,6 +47,20 @@ class Matching {
 
 Matching? _matching(Object? json) => json is Map<String, Object?> ? Matching.fromJson(json) : null;
 
+const maxTripName = 60;
+const maxTripPhotos = 10;
+
+/// As the server names a trip without a name of its own, in services/reports.py.
+String defaultTripName(DateTime start) =>
+    'Trip, ${DateFormat("d MMM y, h:mm a", 'en_US').format(start).replaceAll('\u202f', ' ')}';
+
+/// Null for a good name. The server counts code points, not what looks like one character.
+String? tripNameProblem(String name) {
+  if (!name.contains(RegExp(r'[^\s\p{C}\p{Z}]', unicode: true))) return 'Enter a name.';
+  if (name.trim().runes.length > maxTripName) return 'Use at most $maxTripName characters.';
+  return null;
+}
+
 /// One Start and Stop of tracking, as the server knows it.
 class Trip {
   const Trip({
@@ -62,7 +77,28 @@ class Trip {
     this.map,
     this.travelMode,
     this.matching,
+    this.photos = const [],
+    this.offline = false,
   });
+
+  /// A trip this phone recorded, before the server has told anything about it.
+  factory Trip.fromPhone(Map<String, Object?> json) {
+    DateTime? time(String key) => switch (json[key]) {
+      final int millis => DateTime.fromMillisecondsSinceEpoch(millis),
+      _ => null,
+    };
+    final startedAt = time('startedAt')!;
+    return Trip(
+      id: json['id']! as String,
+      name: defaultTripName(startedAt),
+      startedAt: startedAt,
+      endedAt: time('endedAt'),
+      distanceM: null,
+      intervalSeconds: json['intervalSeconds']! as int,
+      phone: null,
+      travelMode: TravelMode.fromCode(json['travelMode'] as String?),
+    );
+  }
 
   factory Trip.fromJson(Map<String, Object?> json) => Trip(
     id: json['trip_id']! as String,
@@ -90,6 +126,11 @@ class Trip {
     },
     travelMode: TravelMode.fromCode(json['travel_mode'] as String?),
     matching: _matching(json['matching']),
+    photos: [
+      for (final photo in json['photos'] as List<Object?>? ?? const [])
+        (photo! as Map<String, Object?>)['photo_id']! as String,
+    ],
+    offline: json['offline'] as bool? ?? false,
   );
 
   final String id;
@@ -98,9 +139,11 @@ class Trip {
 
   /// Null until the server has received the end of the trip.
   final DateTime? endedAt;
-  final double distanceM;
+
+  /// Null until the server has told it.
+  final double? distanceM;
   final int intervalSeconds;
-  final String phone;
+  final String? phone;
 
   /// Only in the details of one trip.
   final int? pointsUsed;
@@ -115,6 +158,12 @@ class Trip {
 
   /// Null if the server does not match this trip to roads.
   final Matching? matching;
+
+  /// IDs of the photos the server has, oldest first. Only in the details of one trip.
+  final List<String> photos;
+
+  /// This is what the server said earlier, because it cannot be reached now.
+  final bool offline;
 
   /// Changes whenever the route might have changed. Null while the route cannot be kept on the
   /// phone: during the trip, before the details are known, or while roads are still looked for.
@@ -143,15 +192,22 @@ class MapSource {
 }
 
 class TripPage {
-  const TripPage(this.trips, {required this.more});
+  const TripPage(this.trips, {required this.more, this.offline = false});
 
-  factory TripPage.fromJson(Map<String, Object?> json) => TripPage([
-    for (final trip in json['items']! as List<Object?>)
-      Trip.fromJson(trip! as Map<String, Object?>),
-  ], more: json['more']! as bool);
+  factory TripPage.fromJson(Map<String, Object?> json) => TripPage(
+    [
+      for (final trip in json['items']! as List<Object?>)
+        Trip.fromJson(trip! as Map<String, Object?>),
+    ],
+    more: json['more']! as bool,
+    offline: json['offline'] as bool? ?? false,
+  );
 
   final List<Trip> trips;
   final bool more;
+
+  /// This is what the server said earlier, because it cannot be reached now.
+  final bool offline;
 }
 
 class TripRoute {

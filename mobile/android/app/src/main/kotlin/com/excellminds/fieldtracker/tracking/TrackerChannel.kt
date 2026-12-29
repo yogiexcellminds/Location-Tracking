@@ -23,6 +23,8 @@ class TrackerChannel(private val activity: Activity, messenger: BinaryMessenger)
     private val statusWorker = Executors.newSingleThreadExecutor()
     // Separate, so that Stop does not wait for the trip history to load.
     private val reader = Executors.newSingleThreadExecutor()
+    // Separate, so that a trip opens without waiting for its photos.
+    private val pictures = Executors.newFixedThreadPool(3)
     private val methods = MethodChannel(messenger, "fieldtracker/tracker")
     private val events = EventChannel(messenger, "fieldtracker/status")
     private val statusQueued = AtomicBoolean()
@@ -53,6 +55,7 @@ class TrackerChannel(private val activity: Activity, messenger: BinaryMessenger)
         worker.shutdown()
         statusWorker.shutdown()
         reader.shutdown()
+        pictures.shutdown()
     }
 
     private fun handle(call: MethodCall, result: MethodChannel.Result) {
@@ -79,6 +82,21 @@ class TrackerChannel(private val activity: Activity, messenger: BinaryMessenger)
             "tripRoute" -> reading(result) {
                 tracker.tripRoute(call.argument("id")!!, call.argument("version"))
             }
+            "renameTrip" -> inBackground(result) {
+                tracker.renameTrip(call.argument("id")!!, call.argument("name")!!)
+            }
+            "addPhoto" -> run(pictures, result) {
+                val rgba = call.argument<ByteArray>("rgba")!!
+                val jpeg = Photos.jpeg(rgba, call.argument("width")!!, call.argument("height")!!)
+                tracker.addPhoto(call.argument("tripId"), jpeg)
+                null
+            }
+            "deletePhoto" -> inBackground(result) { tracker.deletePhoto(call.argument("id")!!) }
+            "removeProfilePhoto" -> inBackground(result) { tracker.removeProfilePhoto() }
+            "retryExtras" -> inBackground(result) { tracker.retryExtras() }
+            "photo" -> run(pictures, result) {
+                tracker.photo(call.argument("id")!!, call.argument("small")!!)
+            }
             "logError" -> inBackground(result) {
                 tracker.log("ERROR", call.argument("code")!!, call.argument("message")!!)
             }
@@ -97,7 +115,7 @@ class TrackerChannel(private val activity: Activity, messenger: BinaryMessenger)
     private fun reading(result: MethodChannel.Result, work: () -> JSONObject) =
         run(reader, result) { work().toString() }
 
-    private fun run(executor: Executor, result: MethodChannel.Result, work: () -> String?) {
+    private fun run(executor: Executor, result: MethodChannel.Result, work: () -> Any?) {
         executor.execute {
             try {
                 val value = work()

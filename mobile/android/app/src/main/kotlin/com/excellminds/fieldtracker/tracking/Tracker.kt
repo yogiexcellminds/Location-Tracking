@@ -18,6 +18,7 @@ import java.io.IOException
 import java.time.Instant
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArraySet
+import kotlin.concurrent.thread
 
 /** Shown to the engineer as it is. */
 class TrackerException(message: String) : Exception(message)
@@ -36,7 +37,19 @@ class Tracker internal constructor(
     val device = DeviceInfo(context)
     private val api = ApiClient(baseUrl, state)
     private val routes = RouteCache(context, box)
-    private val engine = SyncEngine(outbox, state, api, device) { log("WARNING", "SYNC_FAILED", it) }
+    private val photos = Photos(context, box)
+    private val extrasStore = ExtrasStore(context, box)
+    private val engine = SyncEngine(
+        outbox, state, api, device,
+        othersNeedSignIn = { extrasStore.pendingCount(state.account?.username.orEmpty()) > 0 },
+    ) { log("WARNING", "SYNC_FAILED", it) }
+    private val extras = ExtrasEngine(
+        extrasStore, photos, state, api,
+        recordsSent = {
+            outbox.pendingCount(state.account?.username.orEmpty()) == 0 || sync() == SyncResult.DONE
+        },
+        onChange = ::changed,
+    ) { log("WARNING", "PHOTO_SYNC_FAILED", it) }
 
     /** Called on any thread whenever something the UI shows may have changed. */
     val listeners = CopyOnWriteArraySet<() -> Unit>()
@@ -51,7 +64,7 @@ class Tracker internal constructor(
     // region Sign-in
 
     fun signIn(username: String, password: String) {
-        engine.whileIdle { replaceAccount(username, password) }
+        extras.whileIdle { engine.whileIdle { replaceAccount(username, password) } }
         SyncJob.schedule(context)
         changed()
     }
@@ -69,6 +82,8 @@ class Tracker internal constructor(
             throw TrackerException("This account is not set up as an engineer.")
         }
         routes.clear()
+        photos.clearCopies()
+        state.photoId = null
         state.account = account
         signInRequired = false
         try {
@@ -88,8 +103,9 @@ class Tracker internal constructor(
         // Kept until the queue is empty, so that a sign-out without signal loses nothing.
         state.account = account.copy(signedOut = true)
         routes.clear()
+        photos.clearCopies()
         changed()
-        if (sync() != SyncResult.DONE) SyncJob.schedule(context)
+        if (sync() != SyncResult.DONE || state.account != null) SyncJob.schedule(context)
     }
 
     // endregion
@@ -124,6 +140,7 @@ class Tracker internal constructor(
             state.bootCount = readBootCount()
             state.session = session
             state.rememberTravelMode(account.username, travelMode)
+            state.rememberTrip(account.username, session, null)
             recordEvent("TRACKING_STARTED")
             // Settings that already endanger tracking at the start are reported as well.
             state.health = Health()
@@ -141,6 +158,7 @@ class Tracker internal constructor(
             Kind.SESSION_END, session.id, session.id,
             JSONObject().put("ended_at", iso(System.currentTimeMillis())),
         )
+        state.account?.let { state.rememberTrip(it.username, session, System.currentTimeMillis()) }
         state.session = null
         state.health = null
         context.stopService(Intent(context, TrackingService::class.java))
@@ -180,10 +198,22 @@ class Tracker internal constructor(
     // endregion
     // region Trip history
 
-    /** Trips live on the server, so one that is not uploaded yet is not in the list. */
-    fun trips(offset: Int): JSONObject = readTrips("/mobile/trips?offset=$offset")
+    /** Trips live on the server. Without a connection, `offline` marks the answer from before. */
+    fun trips(offset: Int): JSONObject {
+        val path = "/mobile/trips?offset=$offset"
+        return if (offset == 0) readOrRemember("trips", path) else readTrips(path)
+    }
 
-    fun trip(id: String): JSONObject = readTrips("/mobile/trips/${UUID.fromString(id)}")
+    fun trip(id: String): JSONObject =
+        UUID.fromString(id).let { readOrRemember("trip-$it", "/mobile/trips/$it") }
+
+    private fun readOrRemember(key: String, path: String): JSONObject = try {
+        api.call("GET", path).also { routes.put(key, "1", it) }
+    } catch (e: IOException) {
+        val answered = e is ApiException || e is SignInRequiredException
+        val before = if (answered) null else routes.get(key, "1")
+        before?.put("offline", true) ?: throw explained(e)
+    }
 
     /** A route with a [version] is kept on the phone until its version changes. */
     fun tripRoute(id: String, version: String? = null): JSONObject {
@@ -195,12 +225,90 @@ class Tracker internal constructor(
 
     private fun readTrips(path: String): JSONObject = try {
         api.call("GET", path)
-    } catch (e: ApiException) {
-        throw TrackerException(e.message!!)
-    } catch (_: SignInRequiredException) {
-        throw TrackerException("Your sign-in has expired. Sign out and sign in again.")
-    } catch (_: IOException) {
-        throw TrackerException("Cannot reach the server. Trips are shown when you are online.")
+    } catch (e: IOException) {
+        throw explained(e)
+    }
+
+    private fun explained(e: IOException) = TrackerException(
+        when (e) {
+            is ApiException -> e.message!!
+            is SignInRequiredException -> "Your sign-in has expired. Sign out and sign in again."
+            else -> "Cannot reach the server. Trips are shown when you are online."
+        },
+    )
+
+    // endregion
+    // region Trip names and photos
+
+    fun renameTrip(id: String, name: String) =
+        addExtra(ExtraKind.TRIP_NAME, UUID.fromString(id).toString(), name = name)
+
+    /** For a trip, or without [tripId] for the engineer's profile. */
+    fun addPhoto(tripId: String?, jpeg: ByteArray) {
+        val id = UUID.randomUUID().toString()
+        try {
+            photos.add(id, jpeg)
+        } catch (_: IOException) {
+            throw TrackerException("The phone's storage is full. Free some space and try again.")
+        }
+        val trip = tripId?.let { UUID.fromString(it).toString() }
+        addExtra(if (trip == null) ExtraKind.PROFILE_PHOTO else ExtraKind.TRIP_PHOTO, id, trip)
+    }
+
+    fun deletePhoto(id: String) =
+        addExtra(ExtraKind.PHOTO_DELETE, UUID.fromString(id).toString().also(photos::delete))
+
+    fun removeProfilePhoto() = addExtra(ExtraKind.PROFILE_REMOVE, "profile")
+
+    /** Tries everything again that waits or was refused, without waiting for its turn. */
+    fun retryExtras() {
+        val owner = state.account?.username ?: return
+        extrasStore.all(owner).filter { it.error != null }.forEach { extrasStore.setError(it, null) }
+        startExtras()
+    }
+
+    fun photo(id: String, small: Boolean): ByteArray {
+        val photo = UUID.fromString(id).toString()
+        photos.get(photo, small)?.let { return it }
+        return try {
+            api.download("/mobile/photos/$photo?small=$small")
+        } catch (e: IOException) {
+            throw explained(e)
+        }.also { photos.keepCopy(photo, small, it) }
+    }
+
+    private fun addExtra(kind: ExtraKind, id: String, tripId: String? = null, name: String? = null) {
+        val account = state.account
+        if (account?.signedOut != false) throw TrackerException("Sign in first.")
+        try {
+            extrasStore.add(account.username, kind, id, tripId, name)
+                .filter { it != id }.forEach(photos::delete)
+        } catch (_: SQLiteException) {
+            throw TrackerException("The phone's storage is full. Free some space and try again.")
+        }
+        changed()
+        startExtras()
+        // In case the app is closed, or there is no connection now.
+        SyncJob.schedule(context)
+    }
+
+    private fun startExtras() {
+        thread(name = "extras") { uploadExtras() }
+    }
+
+    fun uploadExtras(): SyncResult {
+        val owner = state.account?.username ?: return SyncResult.DONE
+        if (extrasStore.pendingCount(owner) == 0) return SyncResult.DONE
+        val renamed = extrasStore.all(owner).filter { it.kind == ExtraKind.TRIP_NAME }
+        val result = extras.upload()
+        // The remembered answers still have the old names.
+        if (result == SyncResult.DONE && renamed.isNotEmpty()) runCatching {
+            trips(0)
+            renamed.forEach { trip(it.id) }
+        }
+        // A sign-out waits for the last photo.
+        if (result == SyncResult.DONE && state.account?.signedOut == true) sync()
+        return result
     }
 
     // endregion
@@ -353,6 +461,11 @@ class Tracker internal constructor(
         val result = engine.sync()
         signInRequired = result == SyncResult.SIGN_IN_REQUIRED && state.account != null
         changed()
+        if (result == SyncResult.DONE && extras.isDue() &&
+            extrasStore.pendingCount(state.account?.username.orEmpty()) > 0
+        ) {
+            startExtras()
+        }
         return result
     }
 
@@ -367,6 +480,16 @@ class Tracker internal constructor(
             "signedIn" to (account != null && !account.signedOut),
             "displayName" to account?.displayName,
             "employeeCode" to account?.employeeCode,
+            "photoId" to state.photoId,
+            "extras" to extrasStore.all(owner).map {
+                mapOf(
+                    "kind" to it.kind.name, "id" to it.id, "tripId" to it.tripId, "name" to it.name,
+                    "error" to it.error, "createdAt" to it.createdAt,
+                    "progress" to extras.progress?.takeIf { (id) -> id == it.id }?.second,
+                )
+            },
+            "recentTrips" to state.recentTrips(owner).toString(),
+            "sessionId" to session?.id,
             "sessionStartedAt" to session?.startedAt,
             "intervalSeconds" to (session?.intervalSeconds ?: chosenInterval() ?: state.intervalSeconds),
             "organisationIntervalSeconds" to state.intervalSeconds,

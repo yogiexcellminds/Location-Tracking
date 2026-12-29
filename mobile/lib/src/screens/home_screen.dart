@@ -6,7 +6,9 @@ import 'package:material_ui/material_ui.dart';
 import '../tracking/tracker_platform.dart';
 import '../tracking/tracker_status.dart';
 import '../tracking/trip.dart';
+import 'avatar.dart';
 import 'fact.dart';
+import 'profile_screen.dart';
 import 'setup_items.dart';
 import 'trips_screen.dart';
 
@@ -81,6 +83,24 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     }
   }
 
+  void _openTrip() {
+    final status = widget.status;
+    final id = status.sessionId;
+    if (id == null) return;
+    final trip =
+        status.recentTrips.where((trip) => trip.id == id).firstOrNull ??
+        Trip(
+          id: id,
+          name: defaultTripName(status.sessionStartedAt!),
+          startedAt: status.sessionStartedAt!,
+          endedAt: null,
+          distanceM: null,
+          intervalSeconds: status.intervalSeconds,
+          phone: null,
+        );
+    Navigator.push(context, MaterialPageRoute<void>(builder: (_) => TripScreen(trip: trip)));
+  }
+
   @override
   Widget build(BuildContext context) {
     final status = widget.status;
@@ -88,6 +108,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final items = setupItems(status.health, iphone: status.iphone);
     return Scaffold(
       appBar: AppBar(
+        leading: IconButton(
+          tooltip: 'Profile',
+          onPressed: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(builder: (_) => const ProfileScreen()),
+          ),
+          icon: Avatar(
+            name: status.displayName ?? '',
+            employeeCode: status.employeeCode ?? '',
+            photoId: status.currentPhotoId,
+          ),
+        ),
         title: Text(status.displayName ?? 'Field Tracker'),
         actions: [
           IconButton(
@@ -131,6 +163,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                       (tracker) => tracker.stopTracking(),
                     ),
               onChooseInterval: _busy ? null : _chooseInterval,
+              onOpenTrip: _openTrip,
             ),
             Card(
               child: ListTile(
@@ -230,6 +263,7 @@ class _TrackingCard extends StatelessWidget {
     required this.onStart,
     required this.onStop,
     required this.onChooseInterval,
+    required this.onOpenTrip,
   });
 
   final TrackerStatus status;
@@ -238,6 +272,7 @@ class _TrackingCard extends StatelessWidget {
   final VoidCallback? onStart;
   final VoidCallback? onStop;
   final VoidCallback? onChooseInterval;
+  final VoidCallback onOpenTrip;
 
   @override
   Widget build(BuildContext context) {
@@ -338,6 +373,17 @@ class _TrackingCard extends StatelessWidget {
               ),
               const SizedBox(height: 12),
             ],
+            if (status.sessionActive && status.sessionId != null) ...[
+              SizedBox(
+                width: double.infinity,
+                child: FilledButton.tonalIcon(
+                  icon: const Icon(Icons.add_a_photo_outlined),
+                  label: const Text('Trip name and photos'),
+                  onPressed: onOpenTrip,
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
             SizedBox(
               width: double.infinity,
               child: status.sessionActive
@@ -413,6 +459,8 @@ class _SyncCard extends StatelessWidget {
           children: [
             Fact('Connection', status.online ? 'Online' : 'Offline'),
             Fact('Waiting to upload', pending == 1 ? '1 record' : '$pending records'),
+            if (status.extras.isNotEmpty)
+              Fact('Names and photos waiting', '${status.extras.length}'),
             Fact('Last upload', timeText(status.lastSyncAt)),
             if (status.rejected > 0)
               Fact('Not accepted by the server', '${status.rejected}, kept on this phone'),

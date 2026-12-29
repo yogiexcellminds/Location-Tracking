@@ -60,6 +60,20 @@ final class Store {
     try run(
       "CREATE INDEX IF NOT EXISTS outbox_pending ON outbox (owner, kind, rejection_reason, row_id)")
     try run("CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
+    // Read and written by Extras.swift.
+    try run(
+      """
+      CREATE TABLE IF NOT EXISTS extras (
+        row_id INTEGER PRIMARY KEY AUTOINCREMENT,
+        owner TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        id TEXT NOT NULL,
+        trip_id TEXT,
+        name TEXT,
+        error TEXT,
+        created_at INTEGER NOT NULL
+      )
+      """)
   }
 
   deinit { sqlite3_close_v2(db) }
@@ -157,7 +171,7 @@ final class Store {
 
   /// Runs one statement. Every value is bound and read as text; SQLite converts as needed.
   @discardableResult
-  private func run(_ sql: String, _ values: [String?] = []) throws -> [[String?]] {
+  func run(_ sql: String, _ values: [String?] = []) throws -> [[String?]] {
     var statement: OpaquePointer?
     guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK else { throw failure() }
     defer { sqlite3_finalize(statement) }

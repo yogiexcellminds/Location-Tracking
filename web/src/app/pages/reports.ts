@@ -7,6 +7,7 @@ import { ExportButtons } from '../shared/export-buttons';
 import { FilterBar } from '../shared/filter-bar';
 import { LoadState } from '../shared/load-state';
 import { Pager } from '../shared/pager';
+import { Avatar } from '../shared/avatar';
 
 const REPORTS = [
   { id: 'daily-distance', label: 'Daily distance' },
@@ -17,7 +18,7 @@ const REPORTS = [
 
 @Component({
   selector: 'app-reports',
-  imports: [ExportButtons, FilterBar, LoadState, Pager, RouterLink, RouterLinkActive],
+  imports: [Avatar, ExportButtons, FilterBar, LoadState, Pager, RouterLink, RouterLinkActive],
   template: `
     <div class="page-head">
       <h1>Reports</h1>
@@ -86,6 +87,7 @@ const REPORTS = [
                   }
                   @if (!byRegion()) {
                     <td>
+                      <app-avatar [name]="row.engineer" [code]="row.employee_code" />
                       {{ row.engineer }} <span class="sub">{{ row.employee_code }}</span>
                     </td>
                   }

@@ -12,8 +12,9 @@ import kotlin.concurrent.thread
 class SyncJob : JobService() {
     override fun onStartJob(params: JobParameters): Boolean {
         thread(name = "sync-job") {
-            val result = Tracker.get(this).sync()
-            jobFinished(params, result == SyncResult.RETRY)
+            val tracker = Tracker.get(this)
+            val results = listOf(tracker.sync(), tracker.uploadExtras())
+            jobFinished(params, SyncResult.RETRY in results)
         }
         return true
     }

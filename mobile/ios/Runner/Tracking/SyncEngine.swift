@@ -7,13 +7,14 @@ enum SyncResult { case done, retry, signInRequired }
 @MainActor
 final class SyncEngine {
   private static let batchSize = 100
-  private static let permanentErrors = ["SESSION_NOT_FOUND", "SESSION_CONFLICT", "VALIDATION_ERROR"]
+  private static let permanentErrors = [
+    "SESSION_NOT_FOUND", "SESSION_CONFLICT", "VALIDATION_ERROR",
+  ]
 
   private let store: Store
   private let api: ApiClient
   private let onError: (String) -> Void
-  private var busy = false
-  private var waiting: [CheckedContinuation<Void, Never>] = []
+  private let turns = Turns()
 
   init(store: Store, api: ApiClient, onError: @escaping (String) -> Void) {
     self.store = store
@@ -23,15 +24,7 @@ final class SyncEngine {
 
   /// Runs `work` while no upload is running, so records never go out under another account.
   func whileIdle<T>(_ work: () async throws -> T) async rethrows -> T {
-    while busy { await withCheckedContinuation { waiting.append($0) } }
-    busy = true
-    defer {
-      busy = false
-      let next = waiting
-      waiting = []
-      next.forEach { $0.resume() }
-    }
-    return try await work()
+    try await turns.take(work)
   }
 
   func sync() async -> SyncResult {
@@ -86,6 +79,8 @@ final class SyncEngine {
     if let seconds = reply["interval_seconds"] as? Int {
       try store.set("interval_seconds", encoding: seconds)
     }
+    // Older servers do not send it.
+    if let photo = reply["photo_id"] { try store.set("photo_id", photo as? String) }
     if let options = reply["interval_options"] as? [Int] {
       try store.set("interval_options", encoding: options)
     }
@@ -93,7 +88,9 @@ final class SyncEngine {
 
   private func finishSignOut() async throws {
     guard let account = api.account, account.isSignedOut,
-      store.pendingCount(account.username) == 0
+      store.pendingCount(account.username) == 0,
+      // Trip names and photos still need this sign-in.
+      store.pendingExtras(account.username) == 0
     else { return }
     try await api.signOut(account.refreshToken)
     api.account = nil
@@ -154,6 +151,25 @@ final class SyncEngine {
     }
     // Without this, a reply that settles nothing would send the same batch forever.
     if settled == 0 { throw ApiFailure.offline }
+  }
+}
+
+/// Lets one piece of work run at a time; the others wait.
+@MainActor
+final class Turns {
+  private(set) var busy = false
+  private var waiting: [CheckedContinuation<Void, Never>] = []
+
+  func take<T>(_ work: () async throws -> T) async rethrows -> T {
+    while busy { await withCheckedContinuation { waiting.append($0) } }
+    busy = true
+    defer {
+      busy = false
+      let next = waiting
+      waiting = []
+      next.forEach { $0.resume() }
+    }
+    return try await work()
   }
 }
 

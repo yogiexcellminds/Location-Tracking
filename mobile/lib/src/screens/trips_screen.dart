@@ -1,12 +1,17 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../tracking/extra.dart';
 import '../tracking/tracker_platform.dart';
 import '../tracking/trip.dart';
 import 'fact.dart';
 import 'trip_map_screen.dart';
+import 'trip_photos.dart';
 
-String _km(Trip trip) => '${(trip.distanceM / 1000).toStringAsFixed(2)} km';
+String _km(Trip trip) => switch (trip.distanceM) {
+  final metres? => '${(metres / 1000).toStringAsFixed(2)} km',
+  null => 'Distance follows after upload',
+};
 
 String _duration(Duration duration) {
   final minutes = (duration.inSeconds / 60).round();
@@ -24,6 +29,7 @@ class TripsScreen extends ConsumerStatefulWidget {
 class _TripsScreenState extends ConsumerState<TripsScreen> {
   List<Trip> _trips = const [];
   bool _more = false;
+  bool _offline = false;
   bool _loading = true;
   String? _error;
 
@@ -51,6 +57,7 @@ class _TripsScreenState extends ConsumerState<TripsScreen> {
           ...page.trips.where((trip) => !known.contains(trip.id)),
         ];
         _more = page.more;
+        _offline = page.offline;
       });
     } on TrackerException catch (e) {
       if (mounted) setState(() => _error = e.message);
@@ -61,7 +68,19 @@ class _TripsScreenState extends ConsumerState<TripsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final pending = ref.watch(trackerStatusProvider).value?.pending ?? 0;
+    final status = ref.watch(trackerStatusProvider).value;
+    final pending = status?.pending ?? 0;
+    final known = {for (final trip in _trips) trip.id};
+    // While loading they would come first and then move.
+    final trips = [
+      if (!_loading && status != null)
+        ...status.recentTrips.where(
+          (trip) =>
+              !known.contains(trip.id) &&
+              (_trips.isEmpty || trip.startedAt.isAfter(_trips.first.startedAt)),
+        ),
+      ..._trips,
+    ];
     return Scaffold(
       appBar: AppBar(
         title: const Text('My trips'),
@@ -76,6 +95,11 @@ class _TripsScreenState extends ConsumerState<TripsScreen> {
       body: SafeArea(
         child: ListView(
           children: [
+            if (_offline)
+              const ListTile(
+                leading: Icon(Icons.cloud_off),
+                title: Text('You are offline. These are the trips as last seen by this phone.'),
+              ),
             if (pending > 0)
               const ListTile(
                 leading: Icon(Icons.cloud_upload_outlined),
@@ -83,9 +107,9 @@ class _TripsScreenState extends ConsumerState<TripsScreen> {
                   'Some records are still on this phone. Trips are complete here once they upload.',
                 ),
               ),
-            for (final trip in _trips)
+            for (final trip in trips)
               ListTile(
-                title: Text(trip.name),
+                title: Text(status?.nameOf(trip) ?? trip.name),
                 subtitle: Text(
                   trip.endedAt == null
                       ? '${_km(trip)}, in progress'
@@ -104,7 +128,7 @@ class _TripsScreenState extends ConsumerState<TripsScreen> {
               )
             else if (_error case final error?)
               Problem(error, onRetry: () => _load(fromStart: _trips.isEmpty))
-            else if (_trips.isEmpty)
+            else if (trips.isEmpty)
               const Padding(
                 padding: EdgeInsets.all(24),
                 child: Text(
@@ -136,6 +160,10 @@ class TripScreen extends ConsumerStatefulWidget {
 
 class _TripScreenState extends ConsumerState<TripScreen> {
   late Trip _trip = widget.trip;
+
+  /// Photos added while this screen is open stay visible from the upload until the next answer.
+  final _added = <String>{};
+  final _deleted = <String>{};
   String? _error;
 
   @override
@@ -145,7 +173,7 @@ class _TripScreenState extends ConsumerState<TripScreen> {
   }
 
   Future<void> _load() async {
-    setState(() => _error = null);
+    if (_error != null) setState(() => _error = null);
     try {
       final trip = await ref.read(trackerPlatformProvider).trip(widget.trip.id);
       if (mounted) setState(() => _trip = trip);
@@ -154,9 +182,44 @@ class _TripScreenState extends ConsumerState<TripScreen> {
     }
   }
 
+  void _follow(List<Extra> before, List<Extra> now) {
+    bool ofTrip(Extra e) => e.tripId == _trip.id || e.id == _trip.id;
+    if (now.where(ofTrip).length < before.where(ofTrip).length) _load();
+  }
+
+  Future<void> _rename(String current) async {
+    final name = await showDialog<String>(
+      context: context,
+      builder: (_) => _NameDialog(current: current),
+    );
+    if (name == null || !mounted) return;
+    try {
+      await ref.read(trackerPlatformProvider).renameTrip(_trip.id, name);
+    } on TrackerException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final trip = _trip;
+    ref.listen(
+      trackerStatusProvider,
+      (before, now) => _follow(before?.value?.extras ?? const [], now.value?.extras ?? const []),
+    );
+    final status = ref.watch(trackerStatusProvider).value;
+    final extras = status?.extras ?? const <Extra>[];
+    final name = status?.nameOf(trip) ?? trip.name;
+    for (final extra in extras) {
+      if (extra.kind == ExtraKind.tripPhoto && extra.tripId == trip.id) _added.add(extra.id);
+      if (extra.kind == ExtraKind.photoDelete) _deleted.add(extra.id);
+    }
+    final photos = {...trip.photos, ..._added}.difference(_deleted).toList();
+    final nameRefused = extras
+        .where((e) => e.kind == ExtraKind.tripName && e.id == trip.id && e.error != null)
+        .firstOrNull;
     final ended = trip.endedAt;
     return Scaffold(
       appBar: AppBar(title: const Text('Trip details')),
@@ -164,7 +227,23 @@ class _TripScreenState extends ConsumerState<TripScreen> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            Text(trip.name, style: Theme.of(context).textTheme.titleLarge),
+            Row(
+              children: [
+                Expanded(child: Text(name, style: Theme.of(context).textTheme.titleLarge)),
+                IconButton(
+                  tooltip: 'Change name',
+                  icon: const Icon(Icons.edit_outlined),
+                  onPressed: () => _rename(name),
+                ),
+              ],
+            ),
+            if (nameRefused != null)
+              Text(
+                'The new name was not accepted: ${nameRefused.error}',
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            if (trip.offline)
+              const Text('You are offline. This is what the phone knew about the trip before.'),
             const SizedBox(height: 12),
             Card(
               child: Padding(
@@ -186,11 +265,12 @@ class _TripScreenState extends ConsumerState<TripScreen> {
                     if (trip.pointsUsed case final used?) Fact('Locations used', '$used'),
                     if (trip.pointsNotUsed case final notUsed? when notUsed > 0)
                       Fact('Not used, for example poor GPS', '$notUsed'),
-                    Fact('Phone', trip.phone),
+                    if (trip.phone case final phone?) Fact('Phone', phone),
                   ],
                 ),
               ),
             ),
+            TripPhotos(tripId: trip.id, photos: photos),
             const SizedBox(height: 8),
             FilledButton.icon(
               icon: const Icon(Icons.map_outlined),
@@ -206,4 +286,55 @@ class _TripScreenState extends ConsumerState<TripScreen> {
       ),
     );
   }
+}
+
+class _NameDialog extends StatefulWidget {
+  const _NameDialog({required this.current});
+
+  final String current;
+
+  @override
+  State<_NameDialog> createState() => _NameDialogState();
+}
+
+class _NameDialogState extends State<_NameDialog> {
+  late final _name = TextEditingController(text: widget.current)
+    ..selection = TextSelection(baseOffset: 0, extentOffset: widget.current.length);
+  String? _problem;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final name = _name.text.trim().replaceAll(RegExp(r'\s+'), ' ');
+    final problem = tripNameProblem(name);
+    if (problem != null) {
+      setState(() => _problem = problem);
+    } else {
+      Navigator.pop(context, name == widget.current ? null : name);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Trip name'),
+    content: TextField(
+      controller: _name,
+      autofocus: true,
+      maxLength: maxTripName,
+      textCapitalization: TextCapitalization.sentences,
+      decoration: InputDecoration(errorText: _problem),
+      onChanged: (_) {
+        if (_problem != null) setState(() => _problem = null);
+      },
+      onSubmitted: (_) => _save(),
+    ),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+      FilledButton(onPressed: _save, child: const Text('Save')),
+    ],
+  );
 }

@@ -39,13 +39,26 @@ class ApiClient(private val baseUrl: String, private val state: LocalState) {
         body: JSONObject? = null,
         idempotencyKey: String? = null,
     ): JSONObject {
-        val token = accessToken ?: refresh()
-        return try {
-            send(method, path, body, token, idempotencyKey)
-        } catch (e: ApiException) {
-            if (e.status != 401) throw e
-            send(method, path, body, refresh(), idempotencyKey)
-        }
+        return withToken { send(method, path, body, it, idempotencyKey) }
+    }
+
+    /** [onProgress] gets how much has gone, from 0 to 1. What it throws ends the upload. */
+    fun upload(path: String, jpeg: ByteArray, onProgress: (Double) -> Unit) {
+        withToken { exchange("PUT", path, jpeg, "image/jpeg", it, onProgress = onProgress) }
+    }
+
+    fun download(path: String): ByteArray = withToken { token ->
+        val reply = exchange("GET", path, null, null, token)
+        // A Wi-Fi sign-in page is not a photo.
+        if (reply.type?.startsWith("image/") != true) throw unexpected(reply.status)
+        reply.content
+    }
+
+    private fun <T> withToken(request: (String) -> T): T = try {
+        request(accessToken ?: refresh())
+    } catch (e: ApiException) {
+        if (e.status != 401) throw e
+        request(refresh())
     }
 
     private fun refresh(): String {
@@ -67,6 +80,31 @@ class ApiClient(private val baseUrl: String, private val state: LocalState) {
         token: String?,
         idempotencyKey: String? = null,
     ): JSONObject {
+        val reply = exchange(
+            method, path, body?.toString()?.toByteArray(), "application/json", token, idempotencyKey,
+        )
+        if (reply.status == 204) return JSONObject()
+        return try {
+            JSONObject(String(reply.content))
+        } catch (_: JSONException) {
+            throw unexpected(reply.status)
+        }
+    }
+
+    private class Reply(val status: Int, val type: String?, val content: ByteArray)
+
+    private fun unexpected(status: Int) =
+        ApiException(status, null, "Unexpected reply from the server ($status)")
+
+    private fun exchange(
+        method: String,
+        path: String,
+        content: ByteArray?,
+        type: String?,
+        token: String?,
+        idempotencyKey: String? = null,
+        onProgress: ((Double) -> Unit)? = null,
+    ): Reply {
         val connection = URL(baseUrl + path).openConnection() as HttpURLConnection
         try {
             connection.requestMethod = method
@@ -77,23 +115,28 @@ class ApiClient(private val baseUrl: String, private val state: LocalState) {
             connection.setRequestProperty("Accept", "application/json")
             token?.let { connection.setRequestProperty("Authorization", "Bearer $it") }
             idempotencyKey?.let { connection.setRequestProperty("Idempotency-Key", it) }
-            if (body != null) {
-                val bytes = body.toString().toByteArray()
+            if (content != null) {
                 connection.doOutput = true
-                connection.setRequestProperty("Content-Type", "application/json")
-                connection.outputStream.use { it.write(bytes) }
+                connection.setRequestProperty("Content-Type", type)
+                if (onProgress != null) connection.setFixedLengthStreamingMode(content.size)
+                connection.outputStream.use { out ->
+                    val step = if (onProgress != null) PIECE_BYTES else maxOf(1, content.size)
+                    for (start in content.indices step step) {
+                        val end = minOf(start + step, content.size)
+                        out.write(content, start, end - start)
+                        onProgress?.invoke(end.toDouble() / content.size)
+                    }
+                }
             }
             val status = connection.responseCode
             val stream = if (status < 400) connection.inputStream else connection.errorStream
-            val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-            if (status == 204) return JSONObject()
-            val json = try {
-                JSONObject(text)
+            val answer = stream?.use { it.readBytes() } ?: ByteArray(0)
+            if (status in 200..299) return Reply(status, connection.contentType, answer)
+            val error = try {
+                JSONObject(String(answer)).optJSONObject("error")
             } catch (_: JSONException) {
-                throw ApiException(status, null, "Unexpected reply from the server ($status)")
+                throw unexpected(status)
             }
-            if (status in 200..299) return json
-            val error = json.optJSONObject("error")
             throw ApiException(
                 status,
                 error?.optString("code"),
@@ -102,5 +145,9 @@ class ApiClient(private val baseUrl: String, private val state: LocalState) {
         } finally {
             connection.disconnect()
         }
+    }
+
+    private companion object {
+        const val PIECE_BYTES = 16 * 1024
     }
 }

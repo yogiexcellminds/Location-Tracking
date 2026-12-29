@@ -47,21 +47,15 @@ def priya(db, client):
     return Phone(client, "priya")
 
 
-def test_each_start_is_a_new_trip_named_after_start_and_engineer(client, rahul):
+def test_each_start_is_a_new_trip_named_after_its_start(client, rahul):
     first = drive(rahul, MORNING)
     second = drive(rahul, MORNING + timedelta(minutes=30), end=False)
     reply = sign_in(client, "rahul")("/mobile/trips").json()
     assert reply["more"] is False
     assert [(t["trip_id"], t["name"], t["status"]) for t in reply["items"]] == [
-        (second, "2025-12-25_07-40_Rahul", "ACTIVE"),
-        (first, "2025-12-25_07-10_Rahul", "ENDED"),
+        (second, "Trip, 25 Dec 2025, 7:40 AM", "ACTIVE"),
+        (first, "Trip, 25 Dec 2025, 7:10 AM", "ENDED"),
     ]
-
-
-def test_spaces_in_a_name_become_hyphens(client, priya):
-    drive(priya, MORNING)
-    trip = sign_in(client, "priya")("/mobile/trips").json()["items"][0]
-    assert trip["name"] == "2025-12-25_07-10_Priya-Rao"
 
 
 def test_engineers_see_only_their_own_trips(client, rahul, priya):
@@ -108,6 +102,7 @@ def test_admin_sees_every_trip_and_its_points(db, client, rahul, priya):
     for row in page["items"]:
         trip = get(f"/trips/{row['trip_id']}").json()
         assert len(trip.pop("points")) == 5
+        assert trip.pop("photos") == []
         assert trip == row
 
 
@@ -155,7 +150,7 @@ def test_route_of_a_day_names_its_trips(db, client, rahul, priya):
     )
     route = get("/routes", engineer_id=engineer, day=DAY).json()
     assert [t["trip_id"] for t in route["trips"]] == [overnight, first, second]
-    assert route["trips"][1]["name"] == "2025-12-25_07-10_Rahul"
+    assert route["trips"][1]["name"] == "Trip, 25 Dec 2025, 7:10 AM"
     assert {p["session_id"] for p in route["points"]} == {overnight, first, second}
 
 

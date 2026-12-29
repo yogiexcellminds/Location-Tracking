@@ -24,7 +24,7 @@ final class TrackerChannel: NSObject {
     let id = UUID(uuidString: text("id"))?.uuidString.lowercased() ?? ""
     do {
       guard let tracker = Tracker.shared else { throw StoreError(message: "not open") }
-      var reply: String?
+      var reply: Any?
       switch call.method {
       case "signIn":
         try await tracker.signIn(username: text("username"), password: text("password"))
@@ -37,10 +37,25 @@ final class TrackerChannel: NSObject {
         await tracker.checkHealth("app_opened")
         tracker.resumeIfActive()
       case "trips":
-        reply = try await tracker.read("/mobile/trips?offset=\(arguments["offset"] as? Int ?? 0)")
-      case "trip": reply = try await tracker.read("/mobile/trips/\(id)")
+        reply = try await tracker.trips(offset: arguments["offset"] as? Int ?? 0)
+      case "trip": reply = try await tracker.trip(id)
       case "tripRoute":
         reply = try await tracker.tripRoute(id, version: arguments["version"] as? String)
+      case "renameTrip": try tracker.renameTrip(id, text("name"))
+      case "addPhoto":
+        let rgba = (arguments["rgba"] as? FlutterStandardTypedData)?.data ?? Data()
+        let (width, height) = (arguments["width"] as? Int ?? 0, arguments["height"] as? Int ?? 0)
+        let jpeg = await Task.detached { Photos.jpeg(rgba: rgba, width: width, height: height) }
+          .value
+        guard let jpeg else { throw StoreError(message: "cannot save the photo") }
+        let trip = UUID(uuidString: text("tripId"))?.uuidString.lowercased()
+        try tracker.addPhoto(tripId: trip, jpeg)
+      case "deletePhoto": try tracker.deletePhoto(id)
+      case "removeProfilePhoto": try tracker.removeProfilePhoto()
+      case "retryExtras": tracker.retryExtras()
+      case "photo":
+        let small = arguments["small"] as? Bool ?? false
+        reply = FlutterStandardTypedData(bytes: try await tracker.photo(id, small: small))
       case "logError": tracker.log("ERROR", text("code"), text("message"))
       case "openSettings": openSettings(tracker, text("target"))
       default: return result(FlutterMethodNotImplemented)
