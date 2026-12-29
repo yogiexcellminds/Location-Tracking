@@ -76,5 +76,42 @@ health.
 The app asks for the camera only when someone chooses to take a photo; the gallery is the system's
 own picker and needs no permission. Editing is in `lib/src/screens/photo_editor.dart`.
 
-If the app is published on Google Play, the background location permission and the battery
-optimisation exemption both need a declaration and Google's approval.
+## Releasing on Google Play
+
+`.github/workflows/android-release.yml` runs all tests, builds the signed app and uploads it to a
+testing track. It starts
+
+- when a change of `version` in `pubspec.yaml` reaches `main`, if the repository variable
+  `PLAY_AUTO_UPLOAD` is `true`. It then uploads to internal testing.
+- by hand: GitHub > Actions > Android release > Run workflow, with a choice of internal or closed
+  (`alpha`) testing.
+
+It never publishes to everyone. Promote a tested release to production in the Play Console.
+
+Google Play refuses a build number it has seen before, so raise the number after the `+` each time.
+
+Set up once:
+
+1. Create the app in the Play Console with the package `com.excellminds.fieldtracker`, and upload
+   the first bundle there by hand. Google does not let a program do that.
+2. In Google Cloud, enable the Google Play Android Developer API, create a service account and a
+   JSON key for it. In the Play Console, under Users and permissions, invite its email address for
+   this app only, with the permission to release to testing tracks.
+3. In GitHub, under Settings > Environments, create `play-store`, allow only the branch `main`, and
+   add these secrets:
+
+| Secret | Value |
+|---|---|
+| `API_BASE_URL` | The server's `https` address |
+| `ANDROID_KEYSTORE_BASE64` | The upload key file, from `base64 -i upload.jks` |
+| `ANDROID_KEYSTORE_PASSWORD` | Its password, the same for the store and the key `upload` |
+| `PLAY_SERVICE_ACCOUNT_JSON` | The whole JSON key of the service account |
+
+4. Releases arrive as drafts to be sent out in the Play Console. Once the app's first release is
+   out, set the repository variable `PLAY_RELEASE_STATUS` to `completed` to send them out at once.
+
+Google signs what testers install with its own key. A phone with an APK from elsewhere has to
+upload its waiting records and remove that app first.
+
+The background location permission and the battery optimisation exemption both need a declaration
+and Google's approval.

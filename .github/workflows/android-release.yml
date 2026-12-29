@@ -1,0 +1,104 @@
+# Builds the signed Android app and uploads it to a testing track of Google Play.
+# Set up as described in mobile/README.md under "Releasing on Google Play".
+name: Android release
+on:
+  push:
+    branches: [main]
+    paths: [mobile/pubspec.yaml]
+  workflow_dispatch:
+    inputs:
+      track:
+        description: Testing track
+        type: choice
+        options: [internal, alpha]
+        default: internal
+
+permissions:
+  contents: read
+
+# Two uploads at once would undo each other in the Play Console.
+concurrency:
+  group: android-release
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    # Stays off until the Play Console side is ready. The button always works.
+    if: github.event_name == 'workflow_dispatch' || vars.PLAY_AUTO_UPLOAD == 'true'
+    outputs:
+      release: ${{ steps.compare.outputs.release }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: compare
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          now=$(grep '^version:' mobile/pubspec.yaml)
+          before=$(git show "$BEFORE:mobile/pubspec.yaml" 2>/dev/null | grep '^version:' || true)
+          echo "Before: ${before:-unknown}. Now: $now"
+          if [ "$EVENT" = workflow_dispatch ] || [ "$now" != "$before" ]; then
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  test:
+    needs: version
+    if: needs.version.outputs.release == 'true'
+    uses: ./.github/workflows/ci.yml
+
+  upload:
+    needs: test
+    runs-on: ubuntu-latest
+    # Holds the secrets, and lets only main use them.
+    environment: play-store
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - name: Check that the secrets are set
+        env:
+          API_BASE_URL: ${{ secrets.API_BASE_URL }}
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          SERVICE_ACCOUNT: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        working-directory: .
+        run: |
+          for name in API_BASE_URL KEYSTORE PASSWORD SERVICE_ACCOUNT; do
+            if [ -z "${!name}" ]; then echo "::error::Secret $name is missing"; missing=1; fi
+          done
+          exit "${missing:-0}"
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      # Pinned to a commit, because these run beside the signing key and the Play account.
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version: 3.50.4
+      - run: flutter pub get
+      - name: Build and sign
+        env:
+          ORG_GRADLE_PROJECT_apiBaseUrl: ${{ secrets.API_BASE_URL }}
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          trap 'rm -f android/key.properties "$RUNNER_TEMP/upload.jks"' EXIT
+          umask 077
+          printf '%s' "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=upload\nkeyPassword=%s\n' \
+            "$RUNNER_TEMP/upload.jks" "$PASSWORD" "$PASSWORD" > android/key.properties
+          flutter build appbundle --release --no-pub
+          jarsigner -verify build/app/outputs/bundle/release/app-release.aab | grep -q 'jar verified'
+      - name: Upload to Google Play
+        uses: r0adkll/upload-google-play@e738b9dd8f2476ea806d921b64aacd24f34515a5 # v1.1.5
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: com.excellminds.fieldtracker
+          releaseFiles: mobile/build/app/outputs/bundle/release/app-release.aab
+          mappingFile: mobile/build/app/outputs/mapping/release/mapping.txt
+          track: ${{ inputs.track || 'internal' }}
+          # Google accepts only drafts until the app's first release has been published.
+          status: ${{ vars.PLAY_RELEASE_STATUS || 'draft' }}
