@@ -1,7 +1,7 @@
 name: fieldtracker
 description: "Field Tracker: location tracking for sales and service engineers."
 publish_to: 'none'
-version: 0.6.0+6
+version: 0.6.1+7
 
 environment:
   sdk: ^3.14.4
