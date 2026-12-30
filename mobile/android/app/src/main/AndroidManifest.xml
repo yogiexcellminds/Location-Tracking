@@ -53,6 +53,16 @@
             android:name=".tracking.SyncJob"
             android:exported="false"
             android:permission="android.permission.BIND_JOB_SERVICE" />
+        <!-- Hands an exported report to the app the user picks. -->
+        <provider
+            android:name=".tracking.ExportProvider"
+            android:authorities="${applicationId}.exports"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/exports" />
+        </provider>
         <receiver
             android:name=".tracking.RestartReceiver"
             android:exported="false">

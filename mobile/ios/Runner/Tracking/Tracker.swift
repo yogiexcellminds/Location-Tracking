@@ -167,8 +167,7 @@ final class Tracker {
       guard let account = try await api.signIn(username: username, password: password) else {
         throw TrackerFailure(message: "This account is not set up as an engineer.")
       }
-      routes.clear()
-      photos.clearCopies()
+      clearCopies()
       try? store.set("photo_id", nil)
       api.account = account
     } catch ApiFailure.refused(_, _, let message) {
@@ -177,6 +176,7 @@ final class Tracker {
       throw TrackerFailure(message: "Cannot reach the server. Check your internet connection.")
     }
     signInRequired = false
+    if api.account?.isPortal == true { return }
     do {
       try await engine.registerDevice()
       try await engine.refreshConfiguration()
@@ -190,15 +190,78 @@ final class Tracker {
   }
 
   func signOut() async throws {
-    guard api.account?.isSignedOut == false else { return }
+    guard let account = api.account, !account.isSignedOut else { return }
+    if account.isPortal { return await signOutOfPortal(account) }
     try await stopTracking(reason: "LOGOUT")
     recordEvent("USER_LOGGED_OUT")
     // Kept until the queue is empty, so that a sign-out without signal loses nothing.
     api.account?.signedOut = true
-    routes.clear()
-    photos.clearCopies()
+    clearCopies()
     onChange()
     await uploadNow()
+  }
+
+  /// Nothing waits to be sent, so this works without a connection as well.
+  private func signOutOfPortal(_ account: Account) async {
+    api.account = nil
+    signInRequired = false
+    clearCopies()
+    onChange()
+    try? await api.signOut(account.refreshToken)
+    // Unless somebody signed in meanwhile.
+    if api.account == nil { api.forgetAccess() }
+  }
+
+  private func clearCopies() {
+    routes.clear()
+    photos.clearCopies()
+    try? FileManager.default.removeItem(at: Self.exports)
+  }
+
+  // MARK: Administrators and managers
+
+  private static let exports = FileManager.default.temporaryDirectory
+    .appendingPathComponent("exports")
+
+  /// One request of the pages in lib/src/portal. The server decides what this account may do.
+  func portal(_ method: String, _ path: String, _ body: String?) async throws -> String {
+    let fields = try body.map { try JSONSerialization.jsonObject(with: Data($0.utf8)) }
+    return try await asPortal {
+      String(
+        decoding: try await api.call(method, path, fields as? [String: Any]), as: UTF8.self)
+    }
+  }
+
+  /// `path` is that of the picture, and `id` its own, by which it is found again.
+  func portalPhoto(_ path: String, _ id: String, small: Bool) async throws -> Data {
+    try await asPortal {
+      if let photo = photos.get(id, small: small) { return photo }
+      let photo = try await api.download("\(path)?small=\(small)")
+      photos.keepCopy(id, small: small, photo)
+      return photo
+    }
+  }
+
+  /// Fetches a report as a file, to be handed to another app. It holds locations of people, so it
+  /// does not stay for long.
+  func export(_ body: String, name: String) async throws -> URL {
+    let fields = try JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any] ?? [:]
+    let content = try await asPortal { try await api.export(fields) }
+    let file = Self.exports.appendingPathComponent((name as NSString).lastPathComponent)
+    do {
+      try? FileManager.default.removeItem(at: Self.exports)
+      try FileManager.default.createDirectory(at: Self.exports, withIntermediateDirectories: true)
+      try content.write(to: file, options: .completeFileProtection)
+    } catch {
+      throw Self.storageFull
+    }
+    return file
+  }
+
+  private func asPortal<T>(_ request: () async throws -> T) async throws -> T {
+    guard api.account?.isPortal == true else { throw TrackerFailure(message: "Sign in first.") }
+    return try await explaining(
+      offline: "Cannot reach the server. Check your internet connection.", request)
   }
 
   // MARK: Tracking sessions
@@ -210,6 +273,9 @@ final class Tracker {
     }
     health = await location.health()
     guard let owner = signedInUser else { throw TrackerFailure(message: "Sign in first.") }
+    guard api.account?.isPortal == false else {
+      throw TrackerFailure(message: "This account does not record trips.")
+    }
     guard health.gpsOn else {
       throw TrackerFailure(message: "Turn on Location Services to start tracking.")
     }
@@ -453,7 +519,9 @@ final class Tracker {
   private func add(_ kind: Kind, _ id: String, _ sessionId: String?, _ payload: [String: Any])
     -> Bool
   {
-    guard let owner = api.account?.username else { return false }
+    guard let account = api.account else { return false }
+    if account.isPortal { return true }
+    let owner = account.username
     let stored: Bool
     do {
       try store.add(owner: owner, kind, id: id, sessionId: sessionId, payload)
@@ -530,6 +598,10 @@ final class Tracker {
 
   /// Asks iOS for time to finish, in case the app is about to be paused.
   func uploadNow() async {
+    if api.account?.isPortal == true {
+      uploading = false
+      return
+    }
     var token = UIBackgroundTaskIdentifier.invalid
     token = UIApplication.shared.beginBackgroundTask {
       UIApplication.shared.endBackgroundTask(token)
@@ -609,7 +681,9 @@ final class Tracker {
   private func addExtra(
     _ kind: ExtraKind, _ id: String, tripId: String? = nil, name: String? = nil
   ) throws {
-    guard let owner = signedInUser else { throw TrackerFailure(message: "Sign in first.") }
+    guard let owner = signedInUser, api.account?.isPortal == false else {
+      throw TrackerFailure(message: "Sign in first.")
+    }
     do {
       let replaced = try store.addExtra(owner: owner, kind, id: id, tripId: tripId, name: name)
       for old in replaced where old != id { photos.delete(old) }
@@ -674,9 +748,10 @@ final class Tracker {
   }
 
   /// Trips live on the server. Without a connection, `offline` marks the answer from before.
-  func trips(offset: Int) async throws -> String {
-    let path = "/mobile/trips?offset=\(offset)"
-    return offset == 0 ? try await readOrRemember("trips", path) : try await read(path)
+  func trips(offset: Int, from: String? = nil, to: String? = nil) async throws -> String {
+    let dates = (from.map { "&from_date=\($0)" } ?? "") + (to.map { "&to_date=\($0)" } ?? "")
+    let path = "/mobile/trips?offset=\(offset)\(dates)"
+    return offset == 0 && dates.isEmpty ? try await readOrRemember("trips", path) : try await read(path)
   }
 
   func trip(_ id: String) async throws -> String {
@@ -702,7 +777,10 @@ final class Tracker {
     try await explaining { String(decoding: try await api.call("GET", path), as: UTF8.self) }
   }
 
-  private func explaining<T>(_ request: () async throws -> T) async throws -> T {
+  private func explaining<T>(
+    offline: String = "Cannot reach the server. Trips are shown when you are online.",
+    _ request: () async throws -> T
+  ) async throws -> T {
     do {
       return try await request()
     } catch ApiFailure.refused(_, _, let message) {
@@ -710,8 +788,7 @@ final class Tracker {
     } catch ApiFailure.signInRequired {
       throw TrackerFailure(message: "Your sign-in has expired. Sign out and sign in again.")
     } catch {
-      throw TrackerFailure(
-        message: "Cannot reach the server. Trips are shown when you are online.")
+      throw TrackerFailure(message: offline)
     }
   }
 
@@ -734,6 +811,7 @@ final class Tracker {
       "signedIn": signedInUser != nil,
       "displayName": api.account?.displayName,
       "employeeCode": api.account?.employeeCode,
+      "role": api.account?.role,
       "photoId": store.text("photo_id"),
       "extras": store.extras(owner).map { extra -> [String: Any?] in
         [

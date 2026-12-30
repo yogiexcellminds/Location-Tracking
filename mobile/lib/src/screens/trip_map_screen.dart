@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../tracking/tracker_platform.dart';
 import '../tracking/trip.dart';
+import '../tracking/trip_names.dart';
 import 'fact.dart';
 
 // The portal's colours. They are drawn on the map, which stays light in a dark theme.
@@ -15,9 +16,12 @@ const _recordedColor = Color(0xFFC25A00);
 const _gapColor = Color(0xFF5A6775);
 
 class TripMapScreen extends ConsumerStatefulWidget {
-  const TripMapScreen({required this.trip, super.key});
+  const TripMapScreen({required this.trip, this.load, super.key});
 
   final Trip trip;
+
+  /// Fetches the route of somebody else's trip.
+  final Future<TripRoute> Function()? load;
 
   @override
   ConsumerState<TripMapScreen> createState() => _TripMapScreenState();
@@ -70,8 +74,8 @@ class _TripMapScreenState extends ConsumerState<TripMapScreen> {
     try {
       final tracker = ref.read(trackerPlatformProvider);
       // With little battery left, the phone uploads only every five minutes.
-      if (_inProgress) await tracker.sync();
-      final route = await tracker.tripRoute(widget.trip.id);
+      if (_inProgress && widget.load == null) await tracker.sync();
+      final route = await (widget.load?.call() ?? tracker.tripRoute(widget.trip.id));
       if (!mounted || _loading) return;
       final before = _route?.lines.lastOrNull?.last;
       setState(() => _route = route);
@@ -90,9 +94,11 @@ class _TripMapScreenState extends ConsumerState<TripMapScreen> {
       _noBackground = false;
     });
     try {
-      final route = await ref
-          .read(trackerPlatformProvider)
-          .tripRoute(widget.trip.id, version: widget.trip.routeVersion);
+      final route =
+          await (widget.load?.call() ??
+              ref
+                  .read(trackerPlatformProvider)
+                  .tripRoute(widget.trip.id, version: widget.trip.routeVersion));
       if (!mounted) return;
       setState(() {
         if (_route != null) _refreshes++;
@@ -129,7 +135,7 @@ class _TripMapScreenState extends ConsumerState<TripMapScreen> {
     final source = route?.map ?? widget.trip.map;
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.trip.name),
+        title: Text(ref.watch(tripNamesProvider).of(widget.trip)),
         actions: [
           if (_inProgress)
             IconButton(

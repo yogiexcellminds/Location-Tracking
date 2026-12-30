@@ -12,10 +12,13 @@ import 'profile_screen.dart';
 
 /// The photos of a trip as thumbnails, with those still waiting on this phone.
 class TripPhotos extends ConsumerWidget {
-  const TripPhotos({required this.tripId, required this.photos, super.key});
+  const TripPhotos({required this.tripId, required this.photos, this.folder, super.key});
 
   final String tripId;
   final List<String> photos;
+
+  /// Where the server has the photos of somebody else's trip, which can only be looked at.
+  final String? folder;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -51,12 +54,13 @@ class TripPhotos extends ConsumerWidget {
                 for (final (index, id) in photos.indexed)
                   _Thumbnail(
                     id: id,
+                    folder: folder,
                     label: 'Photo ${index + 1}',
                     waiting: waiting[id],
                     onTap: () => Navigator.push(
                       context,
                       MaterialPageRoute<void>(
-                        builder: (_) => PhotoScreen(photos: photos, first: index),
+                        builder: (_) => PhotoScreen(photos: photos, first: index, folder: folder),
                       ),
                     ),
                   ),
@@ -64,18 +68,19 @@ class TripPhotos extends ConsumerWidget {
             ),
             if (sending ?? refused ?? waiting.values.firstOrNull case final extra?)
               ExtraProgress(extra),
-            if (photos.isNotEmpty) const SizedBox(height: 12),
-            OutlinedButton.icon(
-              style: OutlinedButton.styleFrom(
-                backgroundColor: colors.primary.withValues(alpha: 0.07),
-                side: BorderSide(color: colors.primary.withValues(alpha: 0.4), width: 1.5),
+            if (folder == null && photos.isNotEmpty) const SizedBox(height: 12),
+            if (folder == null)
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  backgroundColor: colors.primary.withValues(alpha: 0.07),
+                  side: BorderSide(color: colors.primary.withValues(alpha: 0.4), width: 1.5),
+                ),
+                icon: const Icon(Icons.photo_camera_outlined),
+                label: const Text('Add photo'),
+                onPressed: photos.length >= maxTripPhotos
+                    ? null
+                    : () => addPhoto(context, ref, tripId: tripId),
               ),
-              icon: const Icon(Icons.photo_camera_outlined),
-              label: const Text('Add photo'),
-              onPressed: photos.length >= maxTripPhotos
-                  ? null
-                  : () => addPhoto(context, ref, tripId: tripId),
-            ),
           ],
         ),
       ),
@@ -86,12 +91,14 @@ class TripPhotos extends ConsumerWidget {
 class _Thumbnail extends ConsumerWidget {
   const _Thumbnail({
     required this.id,
+    required this.folder,
     required this.label,
     required this.waiting,
     required this.onTap,
   });
 
   final String id;
+  final String? folder;
   final String label;
   final Extra? waiting;
   final VoidCallback onTap;
@@ -113,7 +120,7 @@ class _Thumbnail extends ConsumerWidget {
               fit: StackFit.expand,
               children: [
                 ColoredBox(color: Theme.of(context).colorScheme.surfaceContainerHighest),
-                _Picture(id, small: true, fit: BoxFit.cover),
+                _Picture(id, folder: folder, small: true, fit: BoxFit.cover),
                 if (extra != null)
                   ColoredBox(
                     color: Colors.black38,
@@ -136,15 +143,20 @@ class _Thumbnail extends ConsumerWidget {
 }
 
 class _Picture extends ConsumerWidget {
-  const _Picture(this.id, {required this.small, required this.fit});
+  const _Picture(this.id, {required this.folder, required this.small, required this.fit});
 
   final String id;
+  final String? folder;
   final bool small;
   final BoxFit fit;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final photo = photoProvider((id: id, small: small));
+    final photo = photoProvider((
+      id: id,
+      small: small,
+      path: folder == null ? null : '$folder/$id',
+    ));
     return switch (ref.watch(photo)) {
       AsyncValue(:final value?) => Image.memory(
         value,
@@ -169,10 +181,13 @@ class _Picture extends ConsumerWidget {
 
 /// One photo as large as the screen, and its neighbours by swiping.
 class PhotoScreen extends ConsumerStatefulWidget {
-  const PhotoScreen({required this.photos, required this.first, super.key});
+  const PhotoScreen({required this.photos, required this.first, this.folder, super.key});
 
   final List<String> photos;
   final int first;
+
+  /// As in [TripPhotos].
+  final String? folder;
 
   @override
   ConsumerState<PhotoScreen> createState() => _PhotoScreenState();
@@ -221,11 +236,12 @@ class _PhotoScreenState extends ConsumerState<PhotoScreen> {
         backgroundColor: Colors.black,
         title: Text('Photo ${_index + 1} of ${widget.photos.length}'),
         actions: [
-          IconButton(
-            tooltip: 'Delete photo',
-            icon: const Icon(Icons.delete_outline),
-            onPressed: _delete,
-          ),
+          if (widget.folder == null)
+            IconButton(
+              tooltip: 'Delete photo',
+              icon: const Icon(Icons.delete_outline),
+              onPressed: _delete,
+            ),
         ],
       ),
       body: PageView(
@@ -235,7 +251,9 @@ class _PhotoScreenState extends ConsumerState<PhotoScreen> {
           for (final id in widget.photos)
             InteractiveViewer(
               maxScale: 5,
-              child: SizedBox.expand(child: _Picture(id, small: false, fit: BoxFit.contain)),
+              child: SizedBox.expand(
+                child: _Picture(id, folder: widget.folder, small: false, fit: BoxFit.contain),
+              ),
             ),
         ],
       ),

@@ -105,6 +105,12 @@ def is_admin(user: User) -> bool:
     return any(role.role_code == "ADMIN" for role in user.roles)
 
 
+def role(user: User) -> str | None:
+    """The one that allows the most."""
+    codes = {role.role_code for role in user.roles}
+    return next((code for code in ("ADMIN", "MANAGER", "ENGINEER") if code in codes), None)
+
+
 def require_portal_user(user: User = Depends(current_user)) -> User:
     if not any(role.role_code in ("ADMIN", "MANAGER") for role in user.roles):
         raise ApiError(403, "NO_PORTAL_ACCESS", "This account cannot use the web portal.")

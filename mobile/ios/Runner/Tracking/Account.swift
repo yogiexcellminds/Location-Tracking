@@ -4,13 +4,19 @@ import Security
 struct Account: Codable, Equatable {
   let username: String
   let displayName: String
-  let employeeCode: String
+  /// Nil for someone who looks after engineers and records no trips.
+  let employeeCode: String?
   let refreshToken: String
   /// Signed out by the engineer, but kept until the remaining records have been uploaded.
   /// Missing in a sign-in stored by version 0.1.0, build 1.
   var signedOut: Bool?
 
+  /// ADMIN, MANAGER or ENGINEER. Missing in a sign-in stored before version 0.11.0.
+  var role: String?
+
   var isSignedOut: Bool { signedOut == true }
+  /// Nothing is ever kept or sent for such an account.
+  var isPortal: Bool { employeeCode == nil }
 }
 
 @MainActor

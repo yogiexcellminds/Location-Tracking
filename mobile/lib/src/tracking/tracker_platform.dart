@@ -43,8 +43,9 @@ abstract interface class TrackerPlatform {
   Future<void> chooseInterval(int? seconds);
   Future<void> sync();
 
-  /// The engineer's own trips, newest first. Needs a connection.
-  Future<TripPage> trips({int offset = 0});
+  /// The engineer's own trips, newest first, of all dates or of those [from] a day such as
+  /// 2026-12-23 up to and including another.
+  Future<TripPage> trips({int offset = 0, String? from, String? to});
   Future<Trip> trip(String id);
 
   /// With a [version], the phone keeps the route and shows it again without the server, for as
@@ -64,6 +65,15 @@ abstract interface class TrackerPlatform {
 
   /// The picture's file. A [small] one is enough for a thumbnail.
   Future<Uint8List> photo(String id, {required bool small});
+
+  /// One request for the pages of administrators and managers. The server decides what is allowed.
+  Future<Map<String, Object?>> portal(String method, String path, [Map<String, Object?>? body]);
+
+  /// Somebody else's picture: [path] is where the server has it.
+  Future<Uint8List> portalPhoto(String path, String id, {required bool small});
+
+  /// Makes a report as a file called [name] and lets the user pick what to do with it.
+  Future<void> export(Map<String, Object?> body, String name);
 
   /// Checks phone settings again and resumes tracking if the phone had stopped it.
   Future<void> refresh();
@@ -105,8 +115,8 @@ class ChannelTrackerPlatform implements TrackerPlatform {
   Future<void> sync() => _call('sync');
 
   @override
-  Future<TripPage> trips({int offset = 0}) async =>
-      TripPage.fromJson(await _read('trips', {'offset': offset}));
+  Future<TripPage> trips({int offset = 0, String? from, String? to}) async =>
+      TripPage.fromJson(await _read('trips', {'offset': offset, 'from': from, 'to': to}));
 
   @override
   Future<Trip> trip(String id) async => Trip.fromJson(await _read('trip', {'id': id}));
@@ -144,6 +154,20 @@ class ChannelTrackerPlatform implements TrackerPlatform {
   @override
   Future<Uint8List> photo(String id, {required bool small}) async =>
       (await _call<Uint8List>('photo', {'id': id, 'small': small}))!;
+
+  @override
+  Future<Map<String, Object?>> portal(String method, String path, [Map<String, Object?>? body]) =>
+      _read('portal', {
+        'method': method,
+        'path': path,
+        'body': body == null ? null : jsonEncode(body),
+      });
+  @override
+  Future<Uint8List> portalPhoto(String path, String id, {required bool small}) async =>
+      (await _call<Uint8List>('portalPhoto', {'path': path, 'id': id, 'small': small}))!;
+  @override
+  Future<void> export(Map<String, Object?> body, String name) =>
+      _call('export', {'body': jsonEncode(body), 'name': name});
 
   Future<Map<String, Object?>> _read(String method, Map<String, Object?> arguments) async =>
       jsonDecode((await _call<String>(method, arguments))!) as Map<String, Object?>;

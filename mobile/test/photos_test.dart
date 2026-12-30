@@ -65,7 +65,7 @@ void main() {
     await open(tester, tracker, pick: pick);
     await tester.tap(find.text('My trips'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text(tracker.current.nameOf(tracker.history.first)));
+    await tester.tap(find.byIcon(Icons.chevron_right).first);
     await tester.pumpAndSettle();
   }
 

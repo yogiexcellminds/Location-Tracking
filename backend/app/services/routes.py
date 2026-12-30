@@ -2,7 +2,7 @@
 
 import json
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime, timedelta
 from enum import Enum
 from types import SimpleNamespace
@@ -291,6 +291,26 @@ def diagnosis(db: Session, trip_id: uuid.UUID) -> dict[str, Any]:
         "next_attempt_at": match.next_attempt_at,
         "engine_version": match.engine_version,
         "map_data_at": match.map_data_at,
+    }
+
+
+def map_source() -> dict[str, str]:
+    settings = get_settings()
+    return {"tile_url": settings.map_tile_url, "attribution": settings.map_attribution}
+
+
+def trip_details(db: Session, trip: Mapping[str, Any]) -> dict[str, Any]:
+    """What the phone app shows of a trip, a row of reports.trip."""
+    trip_id = trip["trip_id"]
+    south, west, north, east = db.execute(reports.trip_area(trip_id)).one()
+    return {
+        **trip,
+        **db.execute(reports.trip_point_counts(trip_id)).mappings().one(),
+        # Lets the phone show the right part of the map before it has the route.
+        "area": None if south is None else [[south, west], [north, east]],
+        "map": map_source(),
+        "matching": state(db, trip_id),
+        "photos": [dict(row) for row in db.execute(reports.trip_photos(trip_id)).mappings()],
     }
 
 

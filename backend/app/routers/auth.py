@@ -43,6 +43,7 @@ def sign_in(body: SignIn, request: Request, db: Session = DB) -> Tokens:
         refresh_token=security.create_refresh_token(db, user),
         display_name=user.display_name,
         employee_code=user.engineer.employee_code if user.engineer else None,
+        role=security.role(user),
     )
 
 

@@ -36,7 +36,7 @@ final class ApiClient {
     account = accounts.load()
   }
 
-  /// Nil if the account belongs to nobody who records trips.
+  /// Nil if the account can do nothing in this app.
   func signIn(username: String, password: String) async throws -> Account? {
     let name = username.trimmingCharacters(in: .whitespacesAndNewlines)
     let reply = try await object(
@@ -44,19 +44,41 @@ final class ApiClient {
     guard let refreshToken = reply["refresh_token"] as? String,
       let access = reply["access_token"] as? String
     else { throw unexpected(200) }
-    guard let code = reply["employee_code"] as? String else {
+    let code = reply["employee_code"] as? String
+    let role = reply["role"] as? String
+    // An older server does not tell the role.
+    guard code != nil || role == "ADMIN" || role == "MANAGER" else {
       try? await signOut(refreshToken)
       return nil
     }
     accessToken = access
     return Account(
       username: name.lowercased(), displayName: reply["display_name"] as? String ?? name,
-      employeeCode: code, refreshToken: refreshToken)
+      employeeCode: code, refreshToken: refreshToken, role: role)
   }
 
   func signOut(_ refreshToken: String) async throws {
     _ = try await send("POST", "/auth/logout", ["refresh_token": refreshToken])
     accessToken = nil
+  }
+
+  /// The next request needs an account again.
+  func forgetAccess() { accessToken = nil }
+
+  /// A report as a file.
+  func export(_ body: [String: Any]) async throws -> Data {
+    try await withToken { token in
+      var request = try self.request("POST", "/exports", token: token)
+      request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+      request.httpBody = try JSONSerialization.data(withJSONObject: body)
+      let (data, response) = try await answer {
+        try await transfers.data(for: request, delegate: NoRedirects())
+      }
+      let status = try check(data, response)
+      // A Wi-Fi sign-in page is not a report.
+      guard let type = response.mimeType, type != "text/html" else { throw unexpected(status) }
+      return data
+    }
   }
 
   /// Sends an authenticated request, renewing the access token once if it has expired.

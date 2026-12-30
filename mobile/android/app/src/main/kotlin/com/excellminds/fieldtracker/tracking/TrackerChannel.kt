@@ -1,6 +1,9 @@
 package com.excellminds.fieldtracker.tracking
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.Intent
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import io.flutter.plugin.common.BinaryMessenger
@@ -25,6 +28,8 @@ class TrackerChannel(private val activity: Activity, messenger: BinaryMessenger)
     private val reader = Executors.newSingleThreadExecutor()
     // Separate, so that a trip opens without waiting for its photos.
     private val pictures = Executors.newFixedThreadPool(3)
+    // Several, so that a page opens while a long report is still being made.
+    private val portal = Executors.newFixedThreadPool(3)
     private val methods = MethodChannel(messenger, "fieldtracker/tracker")
     private val events = EventChannel(messenger, "fieldtracker/status")
     private val statusQueued = AtomicBoolean()
@@ -56,6 +61,7 @@ class TrackerChannel(private val activity: Activity, messenger: BinaryMessenger)
         statusWorker.shutdown()
         reader.shutdown()
         pictures.shutdown()
+        portal.shutdown()
     }
 
     private fun handle(call: MethodCall, result: MethodChannel.Result) {
@@ -78,7 +84,23 @@ class TrackerChannel(private val activity: Activity, messenger: BinaryMessenger)
                 tracker.resumeIfActive()
                 tracker.changed()
             }
-            "trips" -> reading(result) { tracker.trips(call.argument("offset")!!) }
+            "trips" -> reading(result) {
+                tracker.trips(call.argument("offset")!!, call.argument("from"), call.argument("to"))
+            }
+            "portal" -> run(portal, result) {
+                val (method, path) = call.argument<String>("method")!! to call.argument<String>("path")!!
+                tracker.portal(method, path, call.argument("body")).toString()
+            }
+            "portalPhoto" -> run(pictures, result) {
+                tracker.portalPhoto(
+                    call.argument("path")!!, call.argument("id")!!, call.argument("small")!!,
+                )
+            }
+            "export" -> run(portal, result) {
+                val file = tracker.export(call.argument("body")!!, call.argument("name")!!)
+                main.post { share(file) }
+                null
+            }
             "trip" -> reading(result) { tracker.trip(call.argument("id")!!) }
             "tripRoute" -> reading(result) {
                 tracker.tripRoute(call.argument("id")!!, call.argument("version"))
@@ -111,6 +133,16 @@ class TrackerChannel(private val activity: Activity, messenger: BinaryMessenger)
             }
             else -> result.notImplemented()
         }
+    }
+
+    private fun share(file: Uri) {
+        val send = Intent(Intent.ACTION_SEND)
+            .setType(activity.contentResolver.getType(file))
+            .putExtra(Intent.EXTRA_STREAM, file)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        // The chooser passes the permission on only if the file is here as well.
+        send.clipData = ClipData.newRawUri(null, file)
+        activity.startActivity(Intent.createChooser(send, null))
     }
 
     private fun inBackground(result: MethodChannel.Result, work: () -> Unit) =

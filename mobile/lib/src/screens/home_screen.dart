@@ -13,6 +13,7 @@ import 'location_notice.dart';
 import 'pins.dart';
 import 'profile_screen.dart';
 import 'setup_items.dart';
+import 'trip_facts.dart';
 import 'trips_screen.dart';
 
 enum _Tab { home, trips, sync, settings }

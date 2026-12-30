@@ -22,6 +22,7 @@ class TrackerStatus {
     this.travelMode,
     this.displayName,
     this.employeeCode,
+    this.role,
     this.photoId,
     this.extras = const [],
     this.recentTrips = const [],
@@ -47,6 +48,7 @@ class TrackerStatus {
       signedIn: map['signedIn']! as bool,
       displayName: map['displayName'] as String?,
       employeeCode: map['employeeCode'] as String?,
+      role: map['role'] as String?,
       photoId: map['photoId'] as String?,
       extras: [
         for (final extra in map['extras'] as List<Object?>? ?? const [])
@@ -90,6 +92,13 @@ class TrackerStatus {
   final bool signedIn;
   final String? displayName;
   final String? employeeCode;
+
+  /// ADMIN, MANAGER or ENGINEER. Null if the server or an earlier version did not tell it.
+  final String? role;
+
+  /// Looks after engineers and records no trips.
+  bool get isPortal => signedIn && employeeCode == null && (isAdmin || role == 'MANAGER');
+  bool get isAdmin => role == 'ADMIN';
 
   /// The profile picture the server has.
   final String? photoId;
@@ -146,13 +155,6 @@ class TrackerStatus {
     }
     return photoId;
   }
-
-  String nameOf(Trip trip) =>
-      extras
-          .where((extra) => extra.kind == ExtraKind.tripName && extra.id == trip.id)
-          .lastOrNull
-          ?.name ??
-      trip.name;
 
   bool get sessionActive => sessionStartedAt != null;
 

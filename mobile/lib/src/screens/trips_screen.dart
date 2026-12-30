@@ -6,23 +6,12 @@ import '../theme.dart';
 import '../tracking/extra.dart';
 import '../tracking/tracker_platform.dart';
 import '../tracking/trip.dart';
+import '../tracking/trip_names.dart';
+import 'date_filter.dart';
 import 'fact.dart';
-import 'pins.dart';
+import 'trip_facts.dart';
 import 'trip_map_screen.dart';
 import 'trip_photos.dart';
-
-const _distanceFollows = 'Distance follows after upload';
-
-/// Null until the server has told it.
-String? _km(Trip trip) => switch (trip.distanceM) {
-  final metres? => '${(metres / 1000).toStringAsFixed(2)} km',
-  null => null,
-};
-
-String _duration(Duration duration) {
-  final minutes = (duration.inSeconds / 60).round();
-  return minutes < 60 ? '$minutes min' : '${minutes ~/ 60} h ${minutes % 60} min';
-}
 
 /// The signed-in engineer's own trips, newest first.
 class TripsScreen extends ConsumerStatefulWidget {
@@ -45,6 +34,12 @@ class _TripsScreenState extends ConsumerState<TripsScreen> {
   /// Null shows all.
   TravelMode? _only;
 
+  /// Null shows all.
+  DaySpan? _days;
+
+  /// Counts the requests, so that a slow answer for other dates is not shown.
+  int _asked = 0;
+
   @override
   void initState() {
     super.initState();
@@ -52,6 +47,9 @@ class _TripsScreenState extends ConsumerState<TripsScreen> {
   }
 
   Future<void> _load({required bool fromStart}) async {
+    final request = ++_asked;
+    final names = ref.read(tripNamesProvider.notifier);
+    final askedAt = names.now;
     setState(() {
       _loading = true;
       _error = null;
@@ -59,8 +57,9 @@ class _TripsScreenState extends ConsumerState<TripsScreen> {
     try {
       final page = await ref
           .read(trackerPlatformProvider)
-          .trips(offset: fromStart ? 0 : _trips.length);
-      if (!mounted) return;
+          .trips(offset: fromStart ? 0 : _trips.length, from: _days?.from, to: _days?.to);
+      if (!mounted || request != _asked) return;
+      if (!page.offline) names.loaded(page.trips, askedAt: askedAt);
       setState(() {
         // A trip started meanwhile moves the pages along, so a trip can arrive twice.
         final known = {if (!fromStart) ..._trips.map((trip) => trip.id)};
@@ -72,14 +71,24 @@ class _TripsScreenState extends ConsumerState<TripsScreen> {
         _offline = page.offline;
       });
     } on TrackerException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      if (mounted && request == _asked) setState(() => _error = e.message);
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && request == _asked) setState(() => _loading = false);
     }
+  }
+
+  void _chooseDays(DaySpan? days) {
+    setState(() {
+      _days = days;
+      _trips = const [];
+      _more = _offline = false;
+    });
+    _load(fromStart: true);
   }
 
   @override
   Widget build(BuildContext context) {
+    final names = ref.watch(tripNamesProvider);
     final status = ref.watch(trackerStatusProvider).value;
     final pending = status?.pending ?? 0;
     final known = {for (final trip in _trips) trip.id};
@@ -89,6 +98,7 @@ class _TripsScreenState extends ConsumerState<TripsScreen> {
         ...status.recentTrips.where(
           (trip) =>
               !known.contains(trip.id) &&
+              (_days?.contains(trip.startedAt) ?? true) &&
               (_trips.isEmpty || trip.startedAt.isAfter(_trips.first.startedAt)),
         ),
       ..._trips,
@@ -138,6 +148,13 @@ class _TripsScreenState extends ConsumerState<TripsScreen> {
                 'Some records are still on this phone. Trips are complete here once they upload.',
                 tone: tones.off,
               ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: DateFilter(value: _days, onChanged: _chooseDays),
+              ),
+            ),
             if (all.isNotEmpty)
               _Summary(
                 trips: trips,
@@ -146,9 +163,9 @@ class _TripsScreenState extends ConsumerState<TripsScreen> {
                 onChoose: (mode) => setState(() => _only = mode),
               ),
             for (final trip in trips)
-              _TripCard(
+              TripCard(
                 trip: trip,
-                name: status?.nameOf(trip) ?? trip.name,
+                name: names.of(trip),
                 onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute<void>(builder: (_) => TripScreen(trip: trip)),
@@ -162,10 +179,12 @@ class _TripsScreenState extends ConsumerState<TripsScreen> {
             else if (_error case final error?)
               Problem(error, onRetry: () => _load(fromStart: _trips.isEmpty))
             else if (all.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(24),
+              Padding(
+                padding: const EdgeInsets.all(24),
                 child: Text(
-                  'No trips yet. Each time you start tracking, a new trip is created.',
+                  _days == null
+                      ? 'No trips yet. Each time you start tracking, a new trip is created.'
+                      : 'No trips started on these dates.',
                   textAlign: TextAlign.center,
                 ),
               )
@@ -229,105 +248,17 @@ class _Summary extends StatelessWidget {
             child: Text(_text, style: TextStyle(color: colors.onSurfaceVariant)),
           ),
           const SizedBox(width: 12),
-          // A null value would count as closing the menu.
-          PopupMenuButton<({TravelMode? mode})>(
+          FilterMenu<({TravelMode? mode})>(
             tooltip: 'Choose which trips to show',
-            initialValue: (mode: only),
+            label: only?.label ?? 'All trips',
+            selected: (mode: only),
+            options: {
+              const (mode: null): 'All trips',
+              for (final mode in TravelMode.values) (mode: mode): mode.label,
+            },
             onSelected: (choice) => onChoose(choice.mode),
-            itemBuilder: (_) => [
-              const PopupMenuItem(value: (mode: null), child: Text('All trips')),
-              for (final mode in TravelMode.values)
-                PopupMenuItem(value: (mode: mode), child: Text(mode.label)),
-            ],
-            child: Container(
-              constraints: const BoxConstraints(minHeight: 44),
-              padding: const EdgeInsets.only(left: 14, right: 8),
-              decoration: BoxDecoration(
-                color: colors.primary.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(99),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    only?.label ?? 'All trips',
-                    style: TextStyle(fontWeight: FontWeight.w500, color: colors.primary),
-                  ),
-                  Icon(Icons.arrow_drop_down, color: colors.primary),
-                ],
-              ),
-            ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _TripCard extends StatelessWidget {
-  const _TripCard({required this.trip, required this.name, required this.onTap});
-
-  final Trip trip;
-  final String name;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final tones = Tones.of(context);
-    final ended = trip.endedAt;
-    return MergeSemantics(
-      child: Card(
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              children: [
-                RoundIcon(
-                  const RouteIcon(size: 28, color: Color(0xFF06B6D4)),
-                  tone: tones.cyan,
-                  size: 52,
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        name,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      const SizedBox(height: 8),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 6,
-                        children: [
-                          Pill(
-                            _km(trip) ?? _distanceFollows,
-                            icon: const RouteIcon(size: 16),
-                            tone: tones.cyan,
-                          ),
-                          if (ended == null)
-                            Pill('In progress', tone: tones.good)
-                          else
-                            Pill(
-                              _duration(ended.difference(trip.startedAt)),
-                              icon: const Icon(Icons.schedule),
-                              tone: tones.cyan,
-                            ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Icon(Icons.chevron_right, color: Theme.of(context).colorScheme.outline),
-              ],
-            ),
-          ),
-        ),
       ),
     );
   }
@@ -359,9 +290,13 @@ class _TripScreenState extends ConsumerState<TripScreen> {
 
   Future<void> _load() async {
     if (_error != null) setState(() => _error = null);
+    final names = ref.read(tripNamesProvider.notifier);
+    final askedAt = names.now;
     try {
       final trip = await ref.read(trackerPlatformProvider).trip(widget.trip.id);
-      if (mounted) setState(() => _trip = trip);
+      if (!mounted) return;
+      if (!trip.offline) names.loaded([trip], askedAt: askedAt);
+      setState(() => _trip = trip);
     } on TrackerException catch (e) {
       if (mounted) setState(() => _error = e.message);
     }
@@ -380,6 +315,7 @@ class _TripScreenState extends ConsumerState<TripScreen> {
     if (name == null || !mounted) return;
     try {
       await ref.read(trackerPlatformProvider).renameTrip(_trip.id, name);
+      if (mounted) ref.read(tripNamesProvider.notifier).renamed(_trip.id, name);
     } on TrackerException catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
@@ -396,7 +332,7 @@ class _TripScreenState extends ConsumerState<TripScreen> {
     );
     final status = ref.watch(trackerStatusProvider).value;
     final extras = status?.extras ?? const <Extra>[];
-    final name = status?.nameOf(trip) ?? trip.name;
+    final name = ref.watch(tripNamesProvider).of(trip);
     for (final extra in extras) {
       if (extra.kind == ExtraKind.tripPhoto && extra.tripId == trip.id) _added.add(extra.id);
       if (extra.kind == ExtraKind.photoDelete) _deleted.add(extra.id);
@@ -405,7 +341,6 @@ class _TripScreenState extends ConsumerState<TripScreen> {
     final nameRefused = extras
         .where((e) => e.kind == ExtraKind.tripName && e.id == trip.id && e.error != null)
         .firstOrNull;
-    final ended = trip.endedAt;
     return Scaffold(
       appBar: AppBar(title: const Text('Trip details')),
       bottomNavigationBar: DecoratedBox(
@@ -459,122 +394,10 @@ class _TripScreenState extends ConsumerState<TripScreen> {
                 ),
               ),
             const SizedBox(height: 12),
-            IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _Tile(const RouteIcon(size: 18), 'Distance', _km(trip) ?? '—'),
-                  const SizedBox(width: 8),
-                  _Tile(
-                    const Icon(Icons.timer_outlined),
-                    'Duration',
-                    ended == null ? '—' : _duration(ended.difference(trip.startedAt)),
-                  ),
-                  const SizedBox(width: 8),
-                  _Tile(
-                    Icon(modeIcon(trip.travelMode ?? TravelMode.driving)),
-                    'Mode',
-                    trip.travelMode?.label ?? '—',
-                    dot: trip.travelMode != null,
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 12),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                child: FactList([
-                  if (trip.distanceM == null) const Fact('Distance', 'Follows after upload'),
-                  if (trip.matching case final matching? when matching.matchedDistanceM > 0)
-                    Fact(
-                      'Along roads & paths',
-                      '${(matching.distanceM / 1000).toStringAsFixed(2)} km',
-                    ),
-                  Fact('Started', timeText(trip.startedAt)),
-                  Fact('Ended', ended == null ? 'In progress' : timeText(ended)),
-                  Fact('Records location', intervalText(trip.intervalSeconds)),
-                  if (trip.pointsUsed case final used?) Fact('Locations used', '$used'),
-                  if (trip.pointsNotUsed case final notUsed? when notUsed > 0)
-                    Fact('Not used, for example poor GPS', '$notUsed'),
-                  if (trip.phone case final phone?) Fact('Phone', phone),
-                ]),
-              ),
-            ),
+            TripFacts(trip),
             TripPhotos(tripId: trip.id, photos: photos),
             if (_error case final error?) Problem(error, onRetry: _load),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-IconData modeIcon(TravelMode mode) => switch (mode) {
-  TravelMode.walking => Icons.directions_walk,
-  TravelMode.running => Icons.directions_run,
-  TravelMode.driving => Icons.directions_car_outlined,
-};
-
-/// One of the main figures of a trip.
-class _Tile extends StatelessWidget {
-  const _Tile(this.icon, this.label, this.value, {this.dot = false});
-
-  final Widget icon;
-  final String label;
-  final String value;
-  final bool dot;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Expanded(
-      child: MergeSemantics(
-        child: Card(
-          margin: EdgeInsets.zero,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Row(
-                    children: [
-                      IconTheme(
-                        data: IconThemeData(size: 18, color: theme.colorScheme.primary),
-                        child: icon,
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        label,
-                        style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontSize: 13),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 8),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Row(
-                    children: [
-                      Text(
-                        value,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      if (dot) ...[
-                        const SizedBox(width: 8),
-                        const Icon(Icons.circle, size: 9, color: Brand.cyan),
-                      ],
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
         ),
       ),
     );
