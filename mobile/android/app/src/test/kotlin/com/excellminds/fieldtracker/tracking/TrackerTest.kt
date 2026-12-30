@@ -457,6 +457,17 @@ class TrackerTest {
         )
     }
 
+    @Test
+    fun `agreeing to the location notice counts for that engineer only`() {
+        tracker.signIn("asha", "pw")
+        assertEquals(false, tracker.status()["noticeAccepted"])
+        tracker.acceptNotice()
+        assertEquals(true, newTracker().status()["noticeAccepted"])
+        tracker.signOut()
+        tracker.signIn("ravi", "pw")
+        assertEquals(false, tracker.status()["noticeAccepted"])
+    }
+
     // Names and photos
 
     private val trip = "11111111-2222-3333-4444-555555555555"

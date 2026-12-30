@@ -43,6 +43,14 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
     }
   }
 
+  Future<void> _openPrivacyPolicy() async {
+    try {
+      await ref.read(trackerPlatformProvider).openSettings(SettingsTarget.privacyPolicy);
+    } on TrackerException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    }
+  }
+
   Future<void> _forgotten() => showDialog<void>(
     context: context,
     builder: (context) => AlertDialog(
@@ -183,6 +191,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
                       ),
                     ],
                   ),
+                  TextButton(onPressed: _openPrivacyPolicy, child: const Text('Privacy policy')),
                 ],
               ),
             ),

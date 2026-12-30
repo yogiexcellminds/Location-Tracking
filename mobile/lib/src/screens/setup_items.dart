@@ -86,7 +86,8 @@ List<SetupItem> _androidItems(PhoneHealth health) => [
   if (health.batteryOptimised)
     const SetupItem(
       'Turn off battery optimisation for this app',
-      'Otherwise Android may stop tracking to save power.',
+      'In the app settings, open Battery and choose "Unrestricted". '
+          'Otherwise Android may stop tracking to save power.',
       SettingsTarget.battery,
     ),
   if (health.backgroundRestricted)

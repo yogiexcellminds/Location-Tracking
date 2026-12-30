@@ -4,7 +4,6 @@ import android.Manifest.permission.ACCESS_BACKGROUND_LOCATION
 import android.Manifest.permission.ACCESS_COARSE_LOCATION
 import android.Manifest.permission.ACCESS_FINE_LOCATION
 import android.Manifest.permission.POST_NOTIFICATIONS
-import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
@@ -12,6 +11,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import com.excellminds.fieldtracker.BuildConfig
 
 /** Opens the permission prompt or settings screen for each thing tracking needs. */
 class PhoneSettings(private val activity: Activity) {
@@ -26,9 +26,11 @@ class PhoneSettings(private val activity: Activity) {
                 if (Build.VERSION.SDK_INT >= 29) request(ACCESS_BACKGROUND_LOCATION)
             "notifications" -> if (Build.VERSION.SDK_INT >= 33) request(POST_NOTIFICATIONS)
             "gps" -> openFirst(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
-            "battery" -> openFirst(ignoreBatteryOptimisation())
+            // Google Play restricts the one-tap exemption prompt, so the engineer changes it here.
+            "battery" -> openFirst()
             "manufacturer" -> openFirst(*manufacturerScreens().toTypedArray())
             "app" -> openFirst()
+            "privacyPolicy" -> openWebPage(BuildConfig.API_BASE_URL + "/privacy")
             else -> throw IllegalArgumentException("Unknown settings target: $target")
         }
     }
@@ -48,9 +50,13 @@ class PhoneSettings(private val activity: Activity) {
         activity.startActivity(appSettings)
     }
 
-    @SuppressLint("BatteryLife") // Continuous tracking is this app's purpose. See mobile/README.md.
-    private fun ignoreBatteryOptimisation() =
-        Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, packageUri)
+    private fun openWebPage(url: String) {
+        try {
+            activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+        } catch (_: ActivityNotFoundException) {
+            throw TrackerException("Open $url in a browser to read the privacy policy.")
+        }
+    }
 
     /**
      * "Auto start" and "sleeping apps" screens. They are undocumented, so they have to be checked

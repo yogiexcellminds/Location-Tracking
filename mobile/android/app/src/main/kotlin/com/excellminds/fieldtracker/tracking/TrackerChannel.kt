@@ -64,6 +64,7 @@ class TrackerChannel(private val activity: Activity, messenger: BinaryMessenger)
                 tracker.signIn(call.argument("username")!!, call.argument("password")!!)
             }
             "signOut" -> inBackground(result) { tracker.signOut() }
+            "acceptNotice" -> inBackground(result) { tracker.acceptNotice() }
             "startTracking" -> inBackground(result) {
                 tracker.startTracking(call.argument("travelMode")!!)
             }
@@ -101,8 +102,12 @@ class TrackerChannel(private val activity: Activity, messenger: BinaryMessenger)
                 tracker.log("ERROR", call.argument("code")!!, call.argument("message")!!)
             }
             "openSettings" -> {
-                settings.open(call.argument("target")!!)
-                result.success(null)
+                try {
+                    settings.open(call.argument("target")!!)
+                    result.success(null)
+                } catch (e: TrackerException) {
+                    result.error("tracker", e.message, null)
+                }
             }
             else -> result.notImplemented()
         }

@@ -177,6 +177,11 @@ class Tracker internal constructor(
         changed()
     }
 
+    fun acceptNotice() {
+        state.acceptNotice(state.account?.username ?: throw TrackerException("Sign in first."))
+        changed()
+    }
+
     private fun chosenInterval() = state.account?.let { state.chosenInterval(it.username) }
 
     /** Restarts the service for a session that was active when the process or phone stopped. */
@@ -505,6 +510,7 @@ class Tracker internal constructor(
             "lastSyncAt" to state.lastSyncAt.takeIf { it > 0 },
             "signInRequired" to signInRequired,
             "storageFailed" to storageFailed,
+            "noticeAccepted" to state.noticeAccepted(owner),
             "health" to Health.read(context).toMap(),
             "manufacturer" to device.manufacturer,
             "model" to device.model,

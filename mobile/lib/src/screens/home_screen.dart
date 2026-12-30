@@ -9,6 +9,7 @@ import '../tracking/tracker_status.dart';
 import '../tracking/trip.dart';
 import 'avatar.dart';
 import 'fact.dart';
+import 'location_notice.dart';
 import 'pins.dart';
 import 'profile_screen.dart';
 import 'setup_items.dart';
@@ -118,7 +119,50 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   void _openProfile() =>
       Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const ProfileScreen()));
 
-  void _openSettings(SettingsTarget target) => _run((tracker) => tracker.openSettings(target));
+  void _openPrivacyPolicy() =>
+      _run((tracker) => tracker.openSettings(SettingsTarget.privacyPolicy));
+
+  Future<bool?> _showNotice({required bool asking}) => showDialog<bool>(
+    context: context,
+    builder: (_) => LocationNotice(
+      asking: asking,
+      iphone: widget.status.iphone,
+      onPrivacyPolicy: _openPrivacyPolicy,
+    ),
+  );
+
+  /// Whether the engineer agrees to the notice, now or before. Closing it is not agreeing.
+  Future<bool> _consent() async {
+    if (widget.status.noticeAccepted) return true;
+    if (await _showNotice(asking: true) != true || !mounted) return false;
+    var stored = false;
+    await _run((tracker) async {
+      await tracker.acceptNotice();
+      stored = true;
+    });
+    return stored && mounted;
+  }
+
+  Future<void> _openSettings(SettingsTarget target) async {
+    // On an iPhone each of them can lead to the question for the location permission.
+    final asksForLocation =
+        widget.status.iphone ||
+        target == SettingsTarget.location ||
+        target == SettingsTarget.backgroundLocation;
+    if (asksForLocation && !await _consent()) return;
+    await _run((tracker) => tracker.openSettings(target));
+  }
+
+  Future<void> _start(TravelMode mode) async {
+    if (!await _consent()) return;
+    await _confirm(
+      'Start tracking',
+      'Travelling by: ${mode.label}\n'
+          'Records location: ${intervalText(widget.status.nextIntervalSeconds)}\n\n'
+          'Your managers can see your location live until you stop.',
+      (tracker) => tracker.startTracking(mode),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -282,15 +326,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         status: status,
         mode: mode,
         onPickMode: _busy ? null : (mode) => setState(() => _picked = mode),
-        onStart: _busy || !status.health.canTrack || mode == null
-            ? null
-            : () => _confirm(
-                'Start tracking',
-                'Travelling by: ${mode.label}\n'
-                    'Records location: ${intervalText(status.nextIntervalSeconds)}\n\n'
-                    'Your managers can see your location live until you stop.',
-                (tracker) => tracker.startTracking(mode),
-              ),
+        onStart: _busy || !status.health.canTrack || mode == null ? null : () => _start(mode),
         onStop: _busy
             ? null
             : () => _confirm(
@@ -382,6 +418,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               subtitle: Text(intervalText(status.nextIntervalSeconds)),
               trailing: const Icon(Icons.chevron_right),
               onTap: _busy ? null : _chooseInterval,
+            ),
+            const Divider(),
+            ListTile(
+              minTileHeight: 68,
+              leading: const Icon(Icons.privacy_tip_outlined),
+              title: const Text('Location and privacy', style: bold),
+              subtitle: const Text('What is recorded, and who sees it'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => _showNotice(asking: false),
             ),
           ],
         ),

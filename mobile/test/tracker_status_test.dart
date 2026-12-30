@@ -80,6 +80,7 @@ void main() {
       'lastSyncAt': 2000,
       'signInRequired': false,
       'storageFailed': false,
+      'noticeAccepted': true,
       'health': {
         'gpsOn': false,
         'batterySavingLocation': false,

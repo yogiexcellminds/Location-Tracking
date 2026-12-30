@@ -29,6 +29,7 @@ final class TrackerChannel: NSObject {
       case "signIn":
         try await tracker.signIn(username: text("username"), password: text("password"))
       case "signOut": try await tracker.signOut()
+      case "acceptNotice": try tracker.acceptNotice()
       case "startTracking": try await tracker.startTracking(text("travelMode"))
       case "stopTracking": try await tracker.stopTracking()
       case "chooseInterval": try tracker.chooseInterval(arguments["seconds"] as? Int)
@@ -71,6 +72,11 @@ final class TrackerChannel: NSObject {
   }
 
   private func openSettings(_ tracker: Tracker, _ target: String) {
+    if target == "privacyPolicy" {
+      let base = Bundle.main.object(forInfoDictionaryKey: "ApiBaseUrl") as? String ?? ""
+      if let url = URL(string: base + "/privacy") { UIApplication.shared.open(url) }
+      return
+    }
     guard let location = tracker.location as? PhoneLocation else { return }
     // iOS shows its "Always" question once and ignores later requests without a word.
     let asked = tracker.store.text("asked_for_always") != nil

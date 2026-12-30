@@ -131,6 +131,13 @@ class LocalState(context: Context, private val box: SecretBox) {
 
     fun rememberTravelMode(username: String, mode: String) = put("travel_mode_$username", mode)
 
+    /** The engineer agreed to the location notice. Someone else on this phone has not. */
+    fun noticeAccepted(username: String) = prefs.getBoolean("notice_accepted_$username", false)
+
+    fun acceptNotice(username: String) {
+        prefs.edit().putBoolean("notice_accepted_$username", true).commit()
+    }
+
     var bootCount: Int
         get() = prefs.getInt("boot_count", -1)
         set(value) { prefs.edit().putInt("boot_count", value).commit() }

@@ -63,6 +63,8 @@ class FakeTracker implements TrackerPlatform {
   @override
   Future<void> signOut() => _record('signOut');
   @override
+  Future<void> acceptNotice() => _record('accept');
+  @override
   Future<void> startTracking(TravelMode mode) => _record('start ${mode.code}');
   @override
   Future<void> stopTracking() => _record('stop');
@@ -131,6 +133,7 @@ TrackerStatus status({
   int? chosenIntervalSeconds,
   TravelMode? travelMode = TravelMode.walking,
   bool signInRequired = false,
+  bool noticeAccepted = true,
   String manufacturer = 'Google',
   PhoneHealth health = const PhoneHealth(),
   String? photoId,
@@ -157,6 +160,7 @@ TrackerStatus status({
   chosenIntervalSeconds: chosenIntervalSeconds,
   travelMode: travelMode,
   signInRequired: signInRequired,
+  noticeAccepted: noticeAccepted,
   health: health,
   phone: PhoneInfo(
     manufacturer: manufacturer,
