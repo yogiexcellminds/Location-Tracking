@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:fieldtracker/src/tracking/extra.dart';
 import 'package:fieldtracker/src/tracking/tracker_platform.dart';
+import 'package:fieldtracker/src/tracking/tracker_status.dart';
 import 'package:fieldtracker/src/tracking/trip.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -426,5 +427,70 @@ void main() {
     expect(trip('A', ended: false).routeVersion, isNull);
     expect(trip('A', matched: false).routeVersion, isNull);
     expect(trip('A', matched: true).routeVersion, endsWith(' 88 2 2026-12-25T03:11:00Z'));
+  });
+
+  testWidgets('the home page and the map show the latest trip', (tester) async {
+    tester.view.physicalSize = const Size(412, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final tracker = FakeTracker(status())
+      ..history = [trip('B'), trip('A')]
+      ..lines = [
+        const [LatLng(18.5, 73.85), LatLng(18.54, 73.86)],
+      ];
+    await tester.pumpWidget(testApp(tracker, asksForLatest: true));
+    await tester.pumpAndSettle();
+    expect(find.text('2026-12-25_07-10_RahulB'), findsOneWidget);
+    expect(find.text('12.34 km • 1 h 30 min'), findsOneWidget);
+    expect(tracker.calls, ['trips 0']);
+
+    // Records come and go during a trip. That is no reason to ask again.
+    final started = DateTime.now();
+    final running = Trip.fromPhone({
+      'id': 'N',
+      'startedAt': started.millisecondsSinceEpoch,
+      'intervalSeconds': 60,
+      'travelMode': 'WALKING',
+    });
+    TrackerStatus during(int pending) => status(
+      sessionId: 'N',
+      sessionStartedAt: started,
+      lastPointAt: started,
+      pending: pending,
+      recentTrips: [running],
+    );
+    for (final pending in [0, 3, 0, 2]) {
+      tracker.report(during(pending));
+      await tester.pumpAndSettle();
+    }
+    expect(find.textContaining('In progress'), findsOneWidget);
+    expect(find.text('2026-12-25_07-10_RahulB'), findsNothing);
+    expect(tracker.calls, ['trips 0', 'trips 0'], reason: 'once more as the trip started');
+
+    await tester.tap(find.text('Map'));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(find.byType(FlutterMap), findsOneWidget);
+    expect(find.text('Latest'), findsOneWidget);
+    expect(tracker.calls, contains('route N'));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('without a connection the phone\'s own latest trip is shown', (tester) async {
+    tester.view.physicalSize = const Size(412, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final own = Trip.fromPhone({
+      'id': 'N',
+      'startedAt': DateTime(2026, 12, 28, 9).millisecondsSinceEpoch,
+      'endedAt': DateTime(2026, 12, 28, 10).millisecondsSinceEpoch,
+      'intervalSeconds': 60,
+    });
+    final tracker = FakeTracker(status(recentTrips: [own], online: false))
+      ..failure = const TrackerException('Cannot reach the server.');
+    await tester.pumpWidget(testApp(tracker, asksForLatest: true));
+    await tester.pumpAndSettle();
+    expect(find.text('Distance follows after upload • 1 h 0 min'), findsOneWidget);
   });
 }

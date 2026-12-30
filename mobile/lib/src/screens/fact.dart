@@ -100,7 +100,7 @@ class Pill extends StatelessWidget {
     final tone = this.tone ?? Tones.of(context).off;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(color: tone.soft, borderRadius: BorderRadius.circular(8)),
+      decoration: BoxDecoration(color: tone.soft, borderRadius: BorderRadius.circular(99)),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -156,7 +156,7 @@ class Notice extends StatelessWidget {
   Widget build(BuildContext context) => Container(
     margin: const EdgeInsets.only(bottom: 12),
     padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(color: tone.soft, borderRadius: BorderRadius.circular(12)),
+    decoration: BoxDecoration(color: tone.soft, borderRadius: BorderRadius.circular(16)),
     child: Row(
       children: [
         Icon(icon, color: tone.strong),

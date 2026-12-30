@@ -191,10 +191,10 @@ class PickerButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return Material(
-      color: colors.primary.withValues(alpha: 0.1),
-      borderRadius: BorderRadius.circular(99),
+      color: Theme.of(context).cardTheme.color,
+      shape: StadiumBorder(side: BorderSide(color: colors.outlineVariant)),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
-        borderRadius: BorderRadius.circular(99),
         onTap: onTap,
         child: Container(
           constraints: const BoxConstraints(minHeight: 44),
@@ -477,10 +477,7 @@ class _ExportButtonState extends ConsumerState<ExportButton> {
   Widget build(BuildContext context) => _busy
       ? const Padding(
           padding: EdgeInsets.all(14),
-          child: SizedBox.square(
-            dimension: 20,
-            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-          ),
+          child: SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2)),
         )
       : PopupMenuButton<String>(
           tooltip: 'Export',

@@ -1,4 +1,5 @@
 import 'package:fieldtracker/src/screens/home_screen.dart';
+import 'package:fieldtracker/src/screens/pill_bar.dart';
 import 'package:fieldtracker/src/tracking/tracker_platform.dart';
 import 'package:fieldtracker/src/tracking/tracker_status.dart';
 import 'package:fieldtracker/src/tracking/trip.dart';
@@ -186,7 +187,7 @@ void main() {
 
     final inside = FakeTracker(status());
     await open(tester, inside);
-    await tester.tap(find.text('Settings'));
+    await tester.tap(find.text('Profile'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Location and privacy'));
     await tester.pumpAndSettle();
@@ -232,7 +233,7 @@ void main() {
     final tracker = FakeTracker(status(sessionStartedAt: now, lastPointAt: now, pending: 12));
     await open(tester, tracker);
     expect(find.text('Tracking is active'), findsOneWidget);
-    expect(find.text('12 records pending'), findsOneWidget);
+    expect(find.text('12 pending'), findsOneWidget);
 
     await tester.tap(find.text('Stop tracking'));
     await tester.pumpAndSettle();
@@ -242,7 +243,7 @@ void main() {
     expect(tracker.calls, isEmpty);
     await tester.tap(find.text('Stop tracking'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, 'Stop tracking'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Stop tracking').last);
     await tester.pumpAndSettle();
     expect(tracker.calls, ['stop']);
   });
@@ -250,14 +251,14 @@ void main() {
   testWidgets('the engineer chooses how often to record', (tester) async {
     final tracker = FakeTracker(status());
     await open(tester, tracker);
-    await tester.tap(find.text('Change'));
+    await tester.tap(find.bySemanticsLabel(RegExp('Change how often')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(tracker.calls, isEmpty);
 
     for (final option in ['Every 5 seconds', 'Every 5 minutes', 'Set by your organisation']) {
-      await tester.tap(find.text('Change'));
+      await tester.tap(find.bySemanticsLabel(RegExp('Change how often')));
       await tester.pumpAndSettle();
       await tester.tap(find.text(option));
       await tester.pumpAndSettle();
@@ -271,7 +272,7 @@ void main() {
       tester,
       FakeTracker(status(sessionStartedAt: now, lastPointAt: now, chosenIntervalSeconds: 300)),
     );
-    expect(find.text('Records every minute ·'), findsOneWidget);
+    expect(find.text('Every 1 min'), findsOneWidget);
     expect(find.text('From your next trip'), findsOneWidget);
     expect(find.text('Every 5 minutes'), findsOneWidget);
   });
@@ -279,12 +280,12 @@ void main() {
   testWidgets('walking and running have the interval of the organisation', (tester) async {
     final tracker = FakeTracker(status(chosenIntervalSeconds: 300, footIntervalSeconds: 10));
     await open(tester, tracker);
-    expect(find.text('Records every 10 seconds'), findsOneWidget);
-    expect(find.text('Change'), findsNothing);
+    expect(find.text('Every 10s'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Change how often')), findsNothing);
     await tester.tap(find.text('Driving'));
     await tester.pumpAndSettle();
-    expect(find.text('Records every 5 minutes ·'), findsOneWidget);
-    await tester.tap(find.text('Change'));
+    expect(find.text('Every 5 min'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel(RegExp('Change how often')));
     await tester.pumpAndSettle();
     expect(find.textContaining('Walking and running are recorded every 10 seconds'), findsOne);
   });
@@ -309,21 +310,27 @@ void main() {
     expect(blocked.calls, ['open backgroundLocation']);
   });
 
-  testWidgets('the tabs lead to trips, sync and settings, and back leads home', (tester) async {
+  testWidgets('the tabs lead to trips, map and profile, and back leads home', (tester) async {
     final tracker = FakeTracker(status(iphone: true, pending: 1));
     await open(tester, tracker);
     Future<void> tab(String name) async {
-      await tester.tap(find.descendant(of: find.byType(NavigationBar), matching: find.text(name)));
+      await tester.tap(find.descendant(of: find.byType(PillBar), matching: find.text(name)));
       await tester.pumpAndSettle();
     }
 
-    await tab('Sync');
+    await tester.tap(find.text('Sync: Online'));
+    await tester.pumpAndSettle();
     expect(find.text('1 record pending'), findsOneWidget);
     await tester.tap(find.text('Upload now'));
     await tester.pumpAndSettle();
     expect(tracker.calls, ['sync']);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
 
-    await tab('Settings');
+    await tab('Map');
+    expect(find.textContaining('Your latest trip is shown here'), findsOneWidget);
+
+    await tab('Profile');
     expect(find.text('iOS version'), findsOneWidget);
     await tester.tap(find.text('Record location'));
     await tester.pumpAndSettle();
@@ -337,12 +344,12 @@ void main() {
     expect(tracker.calls, hasLength(2));
 
     await tab('Trips');
-    expect(find.text('My trips'), findsOneWidget);
+    expect(find.textContaining('No trips yet'), findsOneWidget);
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     expect(find.text('Tracking is off'), findsOneWidget);
 
-    await tab('Settings');
+    await tab('Profile');
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.text('Tracking is off'), findsOneWidget, reason: 'the app stays open');
@@ -353,5 +360,40 @@ void main() {
     await open(tester, FakeTracker(status(iphone: true, sessionStartedAt: now, lastPointAt: now)));
     expect(find.textContaining('Do not swipe this app away'), findsOneWidget);
     expect(find.text('Upload now'), findsOneWidget);
+  });
+
+  testWidgets('the dial shows how long the trip has been running', (tester) async {
+    final now = DateTime.now();
+    await open(tester, FakeTracker(status()));
+    expect(find.text('00:00'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    final start = now.subtract(const Duration(hours: 2, minutes: 5, seconds: 10));
+    await open(tester, FakeTracker(status(sessionStartedAt: start, lastPointAt: now)));
+    expect(find.text('02:05'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Tracking for 2 hours and 5 minutes')), findsOneWidget);
+  });
+
+  testWidgets('the main pages fit a small phone with large text, in both looks', (tester) async {
+    final now = DateTime.now();
+    for (final look in Brightness.values) {
+      for (final started in [null, now]) {
+        final tracker = FakeTracker(
+          status(sessionStartedAt: started, lastPointAt: started, sessionId: 'a', pending: 1234),
+        );
+        await open(tester, tracker);
+        tester.view.physicalSize = const Size(320, 640);
+        tester.platformDispatcher.textScaleFactorTestValue = 2;
+        tester.platformDispatcher.platformBrightnessTestValue = look;
+        addTearDown(tester.platformDispatcher.clearAllTestValues);
+        for (final name in ['Home', 'Trips', 'Profile']) {
+          await tester.tap(find.descendant(of: find.byType(PillBar), matching: find.text(name)));
+          await tester.pumpAndSettle();
+          await tester.drag(find.byType(ListView).first, const Offset(0, -900));
+          await tester.pumpAndSettle();
+          expect(tester.takeException(), isNull, reason: '$name, $look');
+        }
+        await tester.pumpWidget(const SizedBox());
+      }
+    }
   });
 }

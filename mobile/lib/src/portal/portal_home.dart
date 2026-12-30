@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../screens/fact.dart';
+import '../screens/pill_bar.dart';
 import '../theme.dart';
 import '../tracking/tracker_platform.dart';
 import '../tracking/tracker_status.dart';
@@ -80,9 +81,6 @@ class _PortalHomeState extends ConsumerState<PortalHome> {
       );
     }
     final alerts = ref.watch(openAlertsProvider).value ?? 0;
-    Widget bell(IconData icon) =>
-        Badge(isLabelVisible: alerts > 0, label: Text('$alerts'), child: Icon(icon));
-    final line = Theme.of(context).colorScheme.outlineVariant;
     return PopScope(
       canPop: _tab == 0,
       onPopInvokedWithResult: (left, _) {
@@ -95,32 +93,15 @@ class _PortalHomeState extends ConsumerState<PortalHome> {
           2 => const AlertsPage(),
           _ => _More(me: me.requireValue, status: widget.status, onSignOut: _signOut),
         },
-        bottomNavigationBar: DecoratedBox(
-          decoration: BoxDecoration(
-            border: Border(top: BorderSide(color: line)),
-          ),
-          child: NavigationBar(
-            selectedIndex: _tab,
-            onDestinationSelected: (index) => setState(() => _tab = index),
-            destinations: [
-              const NavigationDestination(
-                icon: Icon(Icons.location_on_outlined),
-                selectedIcon: Icon(Icons.location_on),
-                label: 'Live',
-              ),
-              const NavigationDestination(
-                icon: Icon(Icons.map_outlined),
-                selectedIcon: Icon(Icons.map),
-                label: 'Trips',
-              ),
-              NavigationDestination(
-                icon: bell(Icons.notifications_outlined),
-                selectedIcon: bell(Icons.notifications),
-                label: 'Alerts',
-              ),
-              const NavigationDestination(icon: Icon(Icons.menu), label: 'More'),
-            ],
-          ),
+        bottomNavigationBar: PillBar(
+          selected: _tab,
+          onSelected: (index) => setState(() => _tab = index),
+          tabs: [
+            const PillTab(Icons.location_on_outlined, Icons.location_on, 'Live'),
+            const PillTab(Icons.route_outlined, Icons.route, 'Trips'),
+            PillTab(Icons.notifications_outlined, Icons.notifications, 'Alerts', count: alerts),
+            const PillTab(Icons.menu, Icons.menu, 'More'),
+          ],
         ),
       ),
     );
@@ -166,7 +147,7 @@ class _More extends ConsumerWidget {
               subtitle: me.isAdmin ? 'Administrator' : 'Manager',
               leading: RoundIcon(
                 const Icon(Icons.admin_panel_settings_outlined),
-                tone: Tones.of(context).cyan,
+                tone: Tones.of(context).accent,
               ),
             ),
             heading('Engineers'),

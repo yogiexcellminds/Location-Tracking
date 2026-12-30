@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:fieldtracker/src/app.dart';
 import 'package:fieldtracker/src/screens/add_photo.dart';
 import 'package:fieldtracker/src/tracking/extra.dart';
+import 'package:fieldtracker/src/tracking/latest_trip.dart';
 import 'package:fieldtracker/src/tracking/tracker_platform.dart';
 import 'package:fieldtracker/src/tracking/tracker_status.dart';
 import 'package:fieldtracker/src/tracking/trip.dart';
@@ -146,9 +147,13 @@ final onePixel = base64Decode(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
 );
 
-Widget testApp(FakeTracker tracker, {PickPhoto? pick}) => ProviderScope(
+/// The home page asks for the latest trip by itself. Only with [asksForLatest] is that recorded in
+/// the calls.
+Widget testApp(FakeTracker tracker, {PickPhoto? pick, bool asksForLatest = false}) => ProviderScope(
   overrides: [
     trackerPlatformProvider.overrideWithValue(tracker),
+    if (!asksForLatest)
+      serverLatestTripProvider.overrideWith((_) async => tracker.history.firstOrNull),
     if (pick != null) pickPhotoProvider.overrideWithValue(pick),
   ],
   child: const FieldTrackerApp(),

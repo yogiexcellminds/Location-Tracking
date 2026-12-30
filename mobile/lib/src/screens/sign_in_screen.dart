@@ -68,7 +68,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   Widget build(BuildContext context) => AnnotatedRegion(
     value: SystemUiOverlayStyle.light,
     child: Scaffold(
-      backgroundColor: Brand.navy,
+      backgroundColor: Brand.charcoal,
       body: CustomScrollView(
         physics: const ClampingScrollPhysics(),
         slivers: [
@@ -240,7 +240,7 @@ class _Hero extends StatelessWidget {
                 Text(
                   'Sales Field Tracking',
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: Brand.cyan, fontSize: 16),
+                  style: TextStyle(color: Brand.amber, fontSize: 16),
                 ),
               ],
             ),

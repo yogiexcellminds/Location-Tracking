@@ -3,13 +3,15 @@ import 'package:material_ui/material_ui.dart';
 
 const appName = 'Track Sales';
 
-/// The same colours as in web/src/styles.css.
+/// The colours of the app: charcoal, golden amber and warm cream.
 abstract final class Brand {
-  static const navy = Color(0xFF0A162E);
-  static const navyDeep = Color(0xFF070F21);
-  static const navySoft = Color(0xFF102244);
-  static const cyan = Color(0xFF22D3EE);
-  static const blue = Color(0xFF2563EB);
+  static const charcoal = Color(0xFF1C1C1E);
+  static const charcoalDeep = Color(0xFF141416);
+  static const charcoalSoft = Color(0xFF27272A);
+
+  /// Too light for words on white or cream. Words on it are always charcoal.
+  static const amber = Color(0xFFFBBF24);
+  static const cream = Color(0xFFF6F5F0);
 }
 
 /// A colour that is readable as text, and the soft one behind it.
@@ -22,53 +24,72 @@ class Tones {
     required this.warn,
     required this.bad,
     required this.off,
-    required this.cyan,
+    required this.accent,
   });
 
   static Tones of(BuildContext context) =>
       Theme.of(context).brightness == Brightness.light ? _light : _dark;
 
   static const _light = Tones._(
-    good: (strong: Color(0xFF047857), soft: Color(0xFFDCFCE7)),
+    good: (strong: Color(0xFF15803D), soft: Color(0xFFDCFCE7)),
     warn: (strong: Color(0xFFB45309), soft: Color(0xFFFEF3C7)),
-    bad: (strong: Color(0xFFBE123C), soft: Color(0xFFFEE2E2)),
-    off: (strong: Color(0xFF475569), soft: Color(0xFFF1F5F9)),
-    cyan: (strong: Color(0xFF0E7490), soft: Color(0xFFCFFAFE)),
+    bad: (strong: Color(0xFFB91C1C), soft: Color(0xFFFEE2E2)),
+    off: (strong: Color(0xFF52525B), soft: Color(0xFFF4F4F5)),
+    accent: (strong: Brand.charcoal, soft: Color(0xFFFEF3C7)),
   );
   static const _dark = Tones._(
-    good: (strong: Color(0xFF6EE7B7), soft: Color(0xFF123B34)),
+    good: (strong: Color(0xFF86EFAC), soft: Color(0xFF163823)),
     warn: (strong: Color(0xFFFCD34D), soft: Color(0xFF43331A)),
-    bad: (strong: Color(0xFFFDA4AF), soft: Color(0xFF4A1D2F)),
-    off: (strong: Color(0xFFCBD5E1), soft: Color(0xFF1E2F52)),
-    cyan: (strong: Color(0xFF67E8F9), soft: Color(0xFF123A52)),
+    bad: (strong: Color(0xFFFCA5A5), soft: Color(0xFF4A1D1F)),
+    off: (strong: Color(0xFFD4D4D8), soft: Color(0xFF3F3F46)),
+    accent: (strong: Brand.amber, soft: Color(0xFF3A2F14)),
   );
 
   final Tone good;
   final Tone warn;
   final Tone bad;
   final Tone off;
-  final Tone cyan;
+
+  /// Marks something without a meaning of its own.
+  final Tone accent;
 }
 
 ThemeData appTheme(Brightness brightness) {
   final light = brightness == Brightness.light;
-  final line = light ? const Color(0xFFE2E8F0) : const Color(0xFF24365A);
-  final canvas = light ? const Color(0xFFF8FAFC) : Brand.navyDeep;
-  final surface = light ? Colors.white : const Color(0xFF0F1D3A);
-  final colors = ColorScheme.fromSeed(seedColor: Brand.blue, brightness: brightness).copyWith(
-    primary: light ? Brand.blue : const Color(0xFF93BBFF),
-    onPrimary: light ? Colors.white : Brand.navy,
+  final line = light ? const Color(0xFFE5E4DE) : const Color(0xFF3F3F46);
+  final canvas = light ? Brand.cream : Brand.charcoalDeep;
+  final surface = light ? Colors.white : Brand.charcoal;
+  final primary = light ? Brand.charcoal : Brand.amber;
+  final onPrimary = light ? Colors.white : Brand.charcoal;
+  final soft = light ? const Color(0xFFFEF3C7) : const Color(0xFF3A2F14);
+  final onSurface = light ? const Color(0xFF18181B) : const Color(0xFFF4F4F5);
+  final colors = ColorScheme.fromSeed(seedColor: Brand.amber, brightness: brightness).copyWith(
+    primary: primary,
+    onPrimary: onPrimary,
+    primaryContainer: soft,
+    onPrimaryContainer: onSurface,
+    secondary: primary,
+    onSecondary: onPrimary,
+    secondaryContainer: soft,
+    onSecondaryContainer: onSurface,
     surface: canvas,
-    onSurface: light ? const Color(0xFF0F172A) : const Color(0xFFF1F5F9),
-    onSurfaceVariant: light ? const Color(0xFF56647A) : const Color(0xFFA9B8D0),
-    surfaceContainerHighest: light ? const Color(0xFFE2E8F0) : const Color(0xFF24365A),
+    onSurface: onSurface,
+    // Slightly darker than on white, to be readable on cream too.
+    onSurfaceVariant: light ? const Color(0xFF6A6A73) : const Color(0xFFA1A1AA),
+    surfaceContainerHighest: light ? const Color(0xFFEFEEE8) : const Color(0xFF3F3F46),
     surfaceContainerHigh: surface,
+    surfaceContainer: surface,
     surfaceContainerLow: surface,
-    outline: light ? const Color(0xFF94A3B8) : const Color(0xFF5B709A),
+    surfaceContainerLowest: surface,
+    surfaceTint: Colors.transparent,
+    inverseSurface: light ? Brand.charcoal : const Color(0xFFF4F4F5),
+    onInverseSurface: light ? Colors.white : Brand.charcoal,
+    inversePrimary: light ? Brand.amber : Brand.charcoal,
+    outline: light ? const Color(0xFF8E8E96) : const Color(0xFF71717A),
     outlineVariant: line,
-    error: light ? const Color(0xFFBE123C) : const Color(0xFFFDA4AF),
+    error: light ? const Color(0xFFB91C1C) : const Color(0xFFFCA5A5),
   );
-  final rounded = RoundedRectangleBorder(borderRadius: BorderRadius.circular(12));
+  const rounded = StadiumBorder();
   const label = TextStyle(fontFamily: 'Inter', fontSize: 15, fontWeight: FontWeight.w600);
   final base = ThemeData(colorScheme: colors, fontFamily: 'Inter');
   final text = base.textTheme;
@@ -87,28 +108,27 @@ ThemeData appTheme(Brightness brightness) {
       bodyMedium: text.bodyMedium?.copyWith(letterSpacing: 0),
       bodySmall: text.bodySmall?.copyWith(letterSpacing: 0),
     ),
-    appBarTheme: const AppBarTheme(
-      backgroundColor: Brand.navy,
-      foregroundColor: Colors.white,
+    appBarTheme: AppBarTheme(
+      backgroundColor: canvas,
+      foregroundColor: onSurface,
       surfaceTintColor: Colors.transparent,
       scrolledUnderElevation: 0,
       centerTitle: true,
-      systemOverlayStyle: SystemUiOverlayStyle.light,
+      systemOverlayStyle: light ? SystemUiOverlayStyle.dark : SystemUiOverlayStyle.light,
       titleTextStyle: TextStyle(
         fontFamily: 'Inter',
         fontSize: 18,
-        fontWeight: FontWeight.w600,
-        color: Colors.white,
+        fontWeight: FontWeight.w700,
+        color: onSurface,
       ),
     ),
     cardTheme: CardThemeData(
       color: surface,
-      elevation: light ? 1.5 : 0,
-      shadowColor: const Color(0x330F172A),
-      margin: const EdgeInsets.only(bottom: 14),
+      elevation: 0,
+      margin: const EdgeInsets.only(bottom: 12),
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(24),
         side: BorderSide(color: line),
       ),
     ),
@@ -121,21 +141,28 @@ ThemeData appTheme(Brightness brightness) {
         color: colors.onSurface,
       ),
     ),
-    // Blue with white words in both looks.
+    // Amber with charcoal words in both looks.
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
-        backgroundColor: Brand.blue,
-        foregroundColor: Colors.white,
-        minimumSize: const Size(64, 48),
+        backgroundColor: Brand.amber,
+        foregroundColor: Brand.charcoal,
+        minimumSize: const Size(64, 52),
         shape: rounded,
         textStyle: label,
       ),
+    ),
+    floatingActionButtonTheme: const FloatingActionButtonThemeData(
+      backgroundColor: Brand.amber,
+      foregroundColor: Brand.charcoal,
+      elevation: 2,
+      shape: rounded,
+      extendedTextStyle: label,
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         minimumSize: const Size(64, 48),
         shape: rounded,
-        side: BorderSide(color: colors.primary),
+        side: BorderSide(color: colors.outline),
         textStyle: label,
       ),
     ),
@@ -143,31 +170,11 @@ ThemeData appTheme(Brightness brightness) {
       style: TextButton.styleFrom(
         minimumSize: const Size(48, 44),
         shape: rounded,
-        textStyle: label.copyWith(fontSize: 14),
-      ),
-    ),
-    navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: surface,
-      surfaceTintColor: Colors.transparent,
-      indicatorColor: Colors.transparent,
-      height: 68,
-      iconTheme: WidgetStateProperty.resolveWith(
-        (states) => IconThemeData(
-          size: 26,
-          color: states.contains(WidgetState.selected) ? colors.primary : colors.onSurfaceVariant,
-        ),
-      ),
-      labelTextStyle: WidgetStateProperty.resolveWith(
-        (states) => TextStyle(
-          fontFamily: 'Inter',
-          fontSize: 12.5,
-          fontWeight: FontWeight.w500,
-          color: states.contains(WidgetState.selected) ? colors.primary : colors.onSurfaceVariant,
-        ),
+        textStyle: label.copyWith(fontSize: 14, fontWeight: FontWeight.w700),
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+      border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
     ),
   );
 }

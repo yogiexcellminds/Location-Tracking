@@ -47,6 +47,7 @@ class Avatar extends ConsumerWidget {
     required this.photoId,
     this.photoPath,
     this.radius = 18,
+    this.colour,
     super.key,
   });
 
@@ -56,6 +57,9 @@ class Avatar extends ConsumerWidget {
   final String? photoPath;
   final double radius;
 
+  /// Behind the letter. Without one it depends on the engineer, to tell several apart.
+  final Color? colour;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final picture = switch (photoId) {
@@ -64,7 +68,7 @@ class Avatar extends ConsumerWidget {
     };
     return CircleAvatar(
       radius: radius,
-      backgroundColor: avatarColour(employeeCode),
+      backgroundColor: colour ?? avatarColour(employeeCode),
       foregroundColor: Colors.white,
       foregroundImage: picture == null ? null : MemoryImage(picture),
       // The name is always written beside it.
