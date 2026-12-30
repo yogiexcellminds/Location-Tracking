@@ -125,7 +125,7 @@ class Tracker internal constructor(
             if (!health.gpsOn) throw TrackerException("Turn on GPS to start tracking.")
             val session = ActiveSession(
                 UUID.randomUUID().toString(), System.currentTimeMillis(),
-                chosenInterval() ?: state.intervalSeconds, travelMode,
+                intervalFor(travelMode), travelMode,
             )
             val payload = JSONObject()
                 .put("session_id", session.id)
@@ -153,6 +153,7 @@ class Tracker internal constructor(
     fun stopTracking(reason: String = "USER") {
         val session = state.session ?: return
         checkHealth("live")
+        reading(session)?.take()?.let(::recordLocation)
         recordEvent("TRACKING_STOPPED", payload = JSONObject().put("reason", reason))
         add(
             Kind.SESSION_END, session.id, session.id,
@@ -180,6 +181,12 @@ class Tracker internal constructor(
     fun acceptNotice() {
         state.acceptNotice(state.account?.username ?: throw TrackerException("Sign in first."))
         changed()
+    }
+
+    /** On foot the organisation decides: with longer intervals the route cannot be followed. */
+    private fun intervalFor(travelMode: String): Int {
+        val onFoot = state.footIntervalSeconds.takeIf { it > 0 && travelMode in ActiveSession.ON_FOOT }
+        return onFoot ?: chosenInterval() ?: state.intervalSeconds
     }
 
     private fun chosenInterval() = state.account?.let { state.chosenInterval(it.username) }
@@ -318,6 +325,32 @@ class Tracker internal constructor(
 
     // endregion
     // region Recording
+
+    private var readings: Pair<String, BestReading>? = null
+
+    /** Null when driving: then every location is saved as it comes. */
+    @Synchronized
+    private fun reading(session: ActiveSession): BestReading? {
+        if (!session.onFoot) return null
+        readings?.let { (id, best) -> if (id == session.id) return best }
+        return BestReading(session.startedAt, session.intervalSeconds * 1000L)
+            .also { readings = session.id to it }
+    }
+
+    /** A reading of the phone. Returns true if a location was saved. */
+    @Synchronized
+    fun received(location: Location): Boolean {
+        val session = state.session ?: return false
+        val best = reading(session) ?: return true.also { recordLocation(location) }
+        return best.add(location)?.let(::recordLocation) != null
+    }
+
+    /** Saves a reading that waits although its interval is over, such as when GPS was lost. */
+    @Synchronized
+    fun saveWaiting() {
+        val session = state.session ?: return
+        reading(session)?.takeIfOver(System.currentTimeMillis())?.let(::recordLocation)
+    }
 
     fun recordLocation(location: Location) {
         val session = state.session ?: return
@@ -500,6 +533,7 @@ class Tracker internal constructor(
             "organisationIntervalSeconds" to state.intervalSeconds,
             "intervalOptions" to state.intervalOptions,
             "chosenIntervalSeconds" to chosenInterval(),
+            "footIntervalSeconds" to state.footIntervalSeconds.takeIf { it > 0 },
             "travelMode" to if (session != null) session.travelMode else state.travelMode(owner),
             "serviceRunning" to serviceRunning,
             "online" to isOnline(),

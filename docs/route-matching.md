@@ -24,7 +24,8 @@ flowchart LR
 3. During a trip, `route-matcher` matches only what is new, with 10 counted points before it as
    context. When the trip has ended, it matches the whole trip once more.
 4. Only points at which movement was counted are sent. The others are the drift of a standing phone,
-   which would become walking up and down the street.
+   which would become walking up and down the street. Walking and running are
+   [filtered and smoothed](walking-and-running.md) before.
 5. The result is stored as pieces (`route_pieces`): `MATCHED` on roads, `GPS` where none fit.
 
 A stretch stays `GPS` when Valhalla finds no road within 50 m, reports a break, or proposes a road

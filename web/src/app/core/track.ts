@@ -7,6 +7,8 @@ export interface Stretch {
 
 export interface TimedPoint extends RoutePoint {
   at: number; // event_time in milliseconds
+  /** Where to draw it. The recorded place stays in latitude and longitude. */
+  drawn: [number, number];
 }
 
 export interface Gap {
@@ -33,7 +35,11 @@ export interface Position {
 
 /** Splits a day's points where the route is unknown. Points must be in time order. */
 export function buildTrack(points: RoutePoint[]): Track | null {
-  const timed = points.map((point) => ({ ...point, at: Date.parse(point.event_time) }));
+  const timed = points.map((point) => ({
+    ...point,
+    at: Date.parse(point.event_time),
+    drawn: point.line ?? ([point.latitude, point.longitude] as [number, number]),
+  }));
   const stretches: Stretch[] = [];
   const gaps: Gap[] = [];
   let previous: TimedPoint | undefined;
@@ -71,9 +77,11 @@ export function positionAt(track: Track, at: number): Position | null {
     const point = points[low];
     const next = points[low + 1];
     const share = next ? (at - point.at) / (next.at - point.at || 1) : 0;
+    const [latitude, longitude] = point.drawn;
+    const [toLatitude, toLongitude] = (next ?? point).drawn;
     return {
-      latitude: point.latitude + share * ((next ?? point).latitude - point.latitude),
-      longitude: point.longitude + share * ((next ?? point).longitude - point.longitude),
+      latitude: latitude + share * (toLatitude - latitude),
+      longitude: longitude + share * (toLongitude - longitude),
       point,
     };
   }

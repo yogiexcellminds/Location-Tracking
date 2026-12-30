@@ -24,6 +24,7 @@ const REJECTED = '#a9211f';
 const REASONS: Record<string, string> = {
   POOR_ACCURACY: 'poor GPS accuracy',
   IMPLAUSIBLE_SPEED: 'impossible speed',
+  INACCURATE_START: 'wrong place at the start',
   MOCK_LOCATION: 'fake location',
   FUTURE_TIMESTAMP: 'wrong phone clock',
   DUPLICATE_TIMESTAMP: 'duplicate time',
@@ -223,7 +224,7 @@ export class RouteMap {
 }
 
 function latLng(point: TimedPoint): L.LatLngTuple {
-  return [point.latitude, point.longitude];
+  return point.drawn;
 }
 
 export function escapeHtml(text: string): string {

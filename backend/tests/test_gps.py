@@ -18,6 +18,7 @@ class P:
     north_m: float = 0
     east_m: float = 0
     accuracy_m: float | None = 8
+    speed_mps: float | None = None
     is_mock: bool = False
     received_at: datetime = T0 + timedelta(days=1)
 

@@ -110,7 +110,8 @@ administrator changes them in the portal, under Admin > Tracking settings.
 | Interval (5, 10, 30, 60, 120 or 300 s), unless the engineer chooses another in the app | 60 s |
 | Worst accuracy that still counts | 50 m |
 | Movement treated as standing still | 25 m |
-| Fastest plausible speed | 55 m/s (198 km/h) |
+| Fastest plausible speed when driving | 55 m/s (198 km/h) |
+| Walking and running: interval, speed limits and gap | 10 s, 11 and 25 km/h, 90 s: see [docs/walking-and-running.md](docs/walking-and-running.md) |
 | Silence after which the route is broken | 15 min |
 | Silence after which an interruption alert is raised | 20 min |
 | Stop: radius and shortest time | 100 m, 10 min |

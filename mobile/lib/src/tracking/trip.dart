@@ -15,6 +15,8 @@ enum TravelMode {
 
   final String code;
   final String label;
+
+  bool get onFoot => this != driving;
 }
 
 /// How far the server is with placing a trip on roads and paths.

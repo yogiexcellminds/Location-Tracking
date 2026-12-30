@@ -188,8 +188,9 @@ def totals(db):
     ]  # fmt: skip
 
 
+@pytest.mark.parametrize("mode", [None, "WALKING", "RUNNING"])
 @pytest.mark.parametrize("seed", range(6))
-def test_adding_points_as_they_come_equals_calculating_the_whole_trip(db, client, seed):
+def test_adding_points_as_they_come_equals_calculating_the_whole_trip(db, client, seed, mode):
     """Random walks with drift, rough and fake points, jumps, gaps, late points and duplicates."""
     rng = random.Random(seed)
     add_user(db, "asha", "ENGINEER")
@@ -199,7 +200,7 @@ def test_adding_points_as_they_come_equals_calculating_the_whole_trip(db, client
         days=1, hours=5, minutes=30
     )
     clock = start = midnight - timedelta(minutes=8)
-    trip = phone.start(start, interval=10)
+    trip = phone.start(start, interval=10, mode=mode)
     lat, points = 18.5, []
     for _ in range(120):
         clock += timedelta(

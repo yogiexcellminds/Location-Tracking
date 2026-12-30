@@ -15,7 +15,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.models import DailyActivity, DailySummary, GpsPoint, Stop, TrackingSession, TripPath
-from app.services import stops
+from app.services import stops, summaries
 from app.services.days import day_start
 from app.services.policy import TrackingPolicy
 
@@ -179,7 +179,7 @@ def recalculate(
 
 def _gaps(own, began: datetime, stopped: datetime, session, policy: TrackingPolicy) -> list[float]:
     """Silences in seconds, also before the first usable point and after the last."""
-    threshold = max(policy.gap_threshold_seconds, 2 * session.interval_seconds)
+    threshold = summaries.gap_seconds(session, policy)
     times = [began, *(point.event_time for point in own), stopped]
     silences = ((b - a).total_seconds() for a, b in zip(times, times[1:], strict=False))
     return [silence for silence in silences if silence > threshold]

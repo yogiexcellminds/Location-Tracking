@@ -71,6 +71,7 @@ void main() {
       'organisationIntervalSeconds': 60,
       'intervalOptions': <Object?>[5, 10, 30, 60, 120, 300],
       'chosenIntervalSeconds': null,
+      'footIntervalSeconds': 10,
       'serviceRunning': true,
       'online': false,
       'pending': 2,

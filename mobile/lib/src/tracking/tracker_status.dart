@@ -18,6 +18,7 @@ class TrackerStatus {
     required this.phone,
     this.iphone = false,
     this.chosenIntervalSeconds,
+    this.footIntervalSeconds,
     this.travelMode,
     this.displayName,
     this.employeeCode,
@@ -61,6 +62,7 @@ class TrackerStatus {
       organisationIntervalSeconds: map['organisationIntervalSeconds']! as int,
       intervalOptions: (map['intervalOptions']! as List<Object?>).cast<int>(),
       chosenIntervalSeconds: map['chosenIntervalSeconds'] as int?,
+      footIntervalSeconds: map['footIntervalSeconds'] as int?,
       travelMode: TravelMode.fromCode(map['travelMode'] as String?),
       serviceRunning: map['serviceRunning']! as bool,
       online: map['online']! as bool,
@@ -110,6 +112,10 @@ class TrackerStatus {
   /// The engineer's own choice, or null to follow the organisation.
   final int? chosenIntervalSeconds;
 
+  /// Always used for walking and running, where a longer one could not follow the route. Null
+  /// while the server has not sent one.
+  final int? footIntervalSeconds;
+
   /// Of the current trip, or of the last one while tracking is off.
   final TravelMode? travelMode;
   final bool serviceRunning;
@@ -127,7 +133,10 @@ class TrackerStatus {
   final PhoneHealth health;
   final PhoneInfo phone;
 
-  int get nextIntervalSeconds => chosenIntervalSeconds ?? organisationIntervalSeconds;
+  int nextIntervalSeconds(TravelMode? mode) =>
+      (mode?.onFoot ?? false ? footIntervalSeconds : null) ??
+      chosenIntervalSeconds ??
+      organisationIntervalSeconds;
 
   /// With what the engineer changed on this phone and the server does not know yet.
   String? get currentPhotoId {

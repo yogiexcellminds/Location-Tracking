@@ -49,9 +49,9 @@ class TrackingService : Service() {
 
     private val locationListener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
-            tracker.recordLocation(location)
+            val saved = tracker.received(location)
             // Managers follow the trip live. After a failure, or to save battery, this waits.
-            if (SystemClock.elapsedRealtime() >= nextUpload) upload()
+            if (saved && SystemClock.elapsedRealtime() >= nextUpload) upload()
             maintain()
         }
 
@@ -104,7 +104,7 @@ class TrackingService : Service() {
                 return START_NOT_STICKY
             }
             if (!started) {
-                requestLocations(session.intervalSeconds * 1000L)
+                requestLocations(session.intervalSeconds * 1000L, session.onFoot)
                 watchPhone()
                 started = true
             }
@@ -132,11 +132,15 @@ class TrackingService : Service() {
     }
 
     @SuppressLint("MissingPermission") // A missing permission is caught in onStartCommand.
-    private fun requestLocations(intervalMs: Long) {
+    private fun requestLocations(savedEveryMs: Long, onFoot: Boolean) {
+        // On foot, the best of several readings is saved.
+        val intervalMs = if (onFoot) READING_MS else savedEveryMs
         val manager = getSystemService(LocationManager::class.java)
         if (Build.VERSION.SDK_INT >= 31 && manager.hasProvider(LocationManager.FUSED_PROVIDER)) {
             val request = LocationRequest.Builder(intervalMs)
                 .setQuality(LocationRequest.QUALITY_HIGH_ACCURACY)
+                // Phones that can collect the readings do not wake the processor for each of them.
+                .setMaxUpdateDelayMillis(if (onFoot) savedEveryMs / 2 else 0)
                 .build()
             manager.requestLocationUpdates(
                 LocationManager.FUSED_PROVIDER, request, { handler.post(it) }, locationListener,
@@ -180,6 +184,7 @@ class TrackingService : Service() {
         nextMaintenance = now + MAINTENANCE_MS - 1000
         tracker.state.lastAliveAt = System.currentTimeMillis()
         checkHealth()
+        tracker.saveWaiting()
         if (now >= nextUpload) upload()
         tracker.changed()
     }
@@ -238,6 +243,7 @@ class TrackingService : Service() {
         private const val CHANNEL = "tracking"
         private const val NOTIFICATION = 1
         private const val MAINTENANCE_MS = 60_000L
+        private const val READING_MS = 1000L
         private const val WAKE_LOCK_MS = 60_000L
         private const val SAVING_MS = 5 * 60_000L
         private const val HEARTBEAT_MS = 5 * 60_000L - 1000

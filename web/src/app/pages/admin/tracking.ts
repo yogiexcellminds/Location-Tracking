@@ -8,7 +8,7 @@ const URL = '/api/v1/admin/tracking-policy';
 
 /** `unit` is how many of the stored unit make one of the unit on screen. Limits are the server's. */
 const FIELDS: {
-  key: Exclude<keyof TrackingPolicy, 'interval_seconds'>;
+  key: Exclude<keyof TrackingPolicy, 'interval_seconds' | 'foot_interval_seconds'>;
   label: string;
   hint: string;
   unit: number;
@@ -33,7 +33,7 @@ const FIELDS: {
   },
   {
     key: 'max_speed_mps',
-    label: 'Fastest plausible speed (km/h)',
+    label: 'Fastest plausible speed when driving (km/h)',
     hint: 'A jump faster than this is rejected.',
     unit: 1 / 3.6,
     min: 1,
@@ -41,11 +41,35 @@ const FIELDS: {
   },
   {
     key: 'gap_threshold_seconds',
-    label: 'Silence that breaks the route (minutes)',
+    label: 'Silence that breaks the route when driving (minutes)',
     hint: 'No distance is added across the gap. At least twice the interval; raised automatically for engineers who chose a longer one.',
     unit: 60,
     min: 1,
     max: 1440,
+  },
+  {
+    key: 'walking_max_speed_mps',
+    label: 'Fastest walking speed (km/h)',
+    hint: 'Faster points are rejected, with an allowance for GPS error.',
+    unit: 1 / 3.6,
+    min: 1,
+    max: 72,
+  },
+  {
+    key: 'running_max_speed_mps',
+    label: 'Fastest running speed (km/h)',
+    hint: 'Faster points are rejected, with an allowance for GPS error.',
+    unit: 1 / 3.6,
+    min: 1,
+    max: 72,
+  },
+  {
+    key: 'foot_gap_threshold_seconds',
+    label: 'Silence that breaks a walk or run (seconds)',
+    hint: 'Longer silences are drawn dashed and add no distance.',
+    unit: 1,
+    min: 30,
+    max: 86400,
   },
   {
     key: 'heartbeat_timeout_seconds',
@@ -119,7 +143,7 @@ const FIELDS: {
           settings.
         </p>
         <label
-          >Time between locations
+          >Time between locations when driving
           <select name="interval_seconds">
             @for (option of intervals; track option.seconds) {
               <option
@@ -133,6 +157,23 @@ const FIELDS: {
           <span class="hint"
             >Used unless an engineer has chosen another in the app. Applies from the next trip. 5
             and 10 seconds use much more battery, mobile data and server storage.</span
+          >
+        </label>
+        <label
+          >Time between locations when walking or running
+          <select name="foot_interval_seconds">
+            @for (seconds of [5, 10]; track seconds) {
+              <option
+                [value]="seconds"
+                [selected]="seconds === policy.value().foot_interval_seconds"
+              >
+                {{ seconds }} seconds
+              </option>
+            }
+          </select>
+          <span class="hint"
+            >The phone compares several readings in this time and saves the most accurate one.
+            Engineers cannot change it. Applies from the next trip.</span
           >
         </label>
         @for (field of fields; track field.key) {
@@ -199,6 +240,7 @@ export class Tracking {
     const after: TrackingPolicy = {
       ...before,
       interval_seconds: Number(form.get('interval_seconds')),
+      foot_interval_seconds: Number(form.get('foot_interval_seconds')),
     };
     for (const { key, unit } of FIELDS) {
       const entered = Number(form.get(key));

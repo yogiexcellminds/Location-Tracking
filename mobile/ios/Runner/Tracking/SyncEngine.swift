@@ -79,7 +79,8 @@ final class SyncEngine {
     if let seconds = reply["interval_seconds"] as? Int {
       try store.set("interval_seconds", encoding: seconds)
     }
-    // Older servers do not send it.
+    // Older servers do not send these.
+    try store.set("foot_interval_seconds", encoding: reply["foot_interval_seconds"] as? Int)
     if let photo = reply["photo_id"] { try store.set("photo_id", photo as? String) }
     if let options = reply["interval_options"] as? [Int] {
       try store.set("interval_options", encoding: options)

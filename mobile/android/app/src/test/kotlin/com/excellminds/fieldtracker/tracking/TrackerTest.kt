@@ -48,6 +48,7 @@ private class FakeApi : Dispatcher() {
     @Volatile var sessionExpired = false
     @Volatile var acceptedToken = 1
     @Volatile var oldServer = false
+    @Volatile var footInterval: Int? = null
     @Volatile var photosFail = false
     @Volatile var photoError: String? = null
     val methods = CopyOnWriteArrayList<String>()
@@ -83,6 +84,7 @@ private class FakeApi : Dispatcher() {
                 json(
                     "interval_seconds" to 30,
                     "interval_options" to JSONArray(listOf(5, 10, 30, 60, 120, 300)),
+                    *footInterval?.let { arrayOf("foot_interval_seconds" to it) }.orEmpty(),
                 )
             }
             path.endsWith("/batch") -> {
@@ -303,6 +305,73 @@ class TrackerTest {
         restarted.chooseInterval(null)
         restarted.startTracking("WALKING")
         assertEquals(30, restarted.state.session!!.intervalSeconds)
+    }
+
+    @Test
+    fun `walking and running have the organisation's interval, driving the engineer's`() {
+        api.footInterval = 10
+        tracker.signIn("Asha", "pw")
+        tracker.chooseInterval(300)
+        for ((mode, seconds) in mapOf("WALKING" to 10, "RUNNING" to 10, "DRIVING" to 300)) {
+            tracker.startTracking(mode)
+            assertEquals(seconds, tracker.state.session!!.intervalSeconds)
+            tracker.stopTracking()
+        }
+    }
+
+    private fun savedAccuracies(): List<Double> {
+        tracker.sync()
+        return api.calls.filter { it.path == "/locations/batch" }.flatMap { call ->
+            val records = call.body.getJSONArray("records")
+            (0 until records.length()).map { records.getJSONObject(it).getDouble("accuracy_m") }
+        }
+    }
+
+    private fun reading(second: Int, accuracy: Float) = point().apply {
+        time = tracker.state.session!!.startedAt + second * 1000L
+        this.accuracy = accuracy
+    }
+
+    @Test
+    fun `on foot the most accurate reading of each interval is saved`() {
+        api.footInterval = 10
+        startedTracker()
+        val saved = listOf(40f, 12f, 25f, 12f).withIndex()
+            .map { (i, accuracy) -> tracker.received(reading(1 + 2 * i, accuracy)) }
+        assertEquals("nothing before the interval is over", List(4) { false }, saved)
+        assertTrue(tracker.received(reading(11, 30f)))
+        tracker.received(reading(9, 3f)) // Late: its interval has a point already.
+        tracker.received(reading(15, 8f))
+        tracker.stopTracking() // The last interval is not lost.
+        assertEquals(listOf(12.0, 8.0), savedAccuracies())
+    }
+
+    @Test
+    fun `a reading that waits is saved when GPS is lost`() {
+        api.footInterval = 10
+        startedTracker()
+        tracker.received(reading(-30, 7f))
+        tracker.saveWaiting()
+        assertEquals(listOf(7.0), savedAccuracies())
+    }
+
+    @Test
+    fun `a clock that is set back does not stop the recording`() {
+        api.footInterval = 10
+        startedTracker()
+        tracker.received(reading(5000, 7f))
+        tracker.received(reading(1, 8f))
+        assertTrue(tracker.received(reading(12, 9f)))
+        assertEquals(listOf(7.0, 8.0), savedAccuracies())
+    }
+
+    @Test
+    fun `when driving every location is saved as it comes`() {
+        api.footInterval = 10
+        tracker.signIn("Asha", "pw")
+        tracker.startTracking("DRIVING")
+        for (i in 1..3) assertTrue(tracker.received(reading(i, 10f * i)))
+        assertEquals(listOf(10.0, 20.0, 30.0), savedAccuracies())
     }
 
     @Test

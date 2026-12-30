@@ -22,7 +22,8 @@ Release builds refuse an address that is not `https`, and are signed only if
 The Swift code in `ios/Runner/Tracking/` follows the Kotlin code below and answers the same calls.
 What differs on iOS:
 
-- iOS sends about one location a second whatever the interval; `Tracker.isDue` picks the ones to keep.
+- iOS sends about one location a second whatever the interval; `Tracker.isDue` picks the ones to
+  keep when driving, and `BestReading` the most accurate of each interval on foot, as on Android.
 - iOS does not say why it closed the app, so "force closed" and "interrupted" are always inferred.
 - After closing the app, iOS opens it again when the phone has moved about 500 m. The points in
   between are missing.
