@@ -4,7 +4,7 @@ import 'tracker_platform.dart';
 import 'trip.dart';
 import 'trip_names.dart';
 
-/// The engineer's newest trip as the server knows it, for the home page and the map.
+/// The engineer's newest trip as the server knows it, for the home page.
 ///
 /// It is asked for again when a trip starts or stops and when everything has been uploaded, which
 /// is when its distance can be known. During a trip, records come and go all the time.

@@ -7,7 +7,10 @@ import 'fact.dart';
 
 /// What still waits on this phone, and a button to upload it now.
 class SyncScreen extends ConsumerStatefulWidget {
-  const SyncScreen({super.key});
+  const SyncScreen({this.notices = const [], super.key});
+
+  /// Shown first: why nothing can be uploaded, for example.
+  final List<Widget> notices;
 
   @override
   ConsumerState<SyncScreen> createState() => _SyncScreenState();
@@ -43,6 +46,7 @@ class _SyncScreenState extends ConsumerState<SyncScreen> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            ...widget.notices,
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(20),

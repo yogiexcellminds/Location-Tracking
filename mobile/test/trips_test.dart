@@ -429,7 +429,7 @@ void main() {
     expect(trip('A', matched: true).routeVersion, endsWith(' 88 2 2026-12-25T03:11:00Z'));
   });
 
-  testWidgets('the home page and the map show the latest trip', (tester) async {
+  testWidgets('the home page shows the latest trip', (tester) async {
     tester.view.physicalSize = const Size(412, 1400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -466,15 +466,6 @@ void main() {
     expect(find.textContaining('In progress'), findsOneWidget);
     expect(find.text('2026-12-25_07-10_RahulB'), findsNothing);
     expect(tracker.calls, ['trips 0', 'trips 0'], reason: 'once more as the trip started');
-
-    await tester.tap(find.text('Map'));
-    await tester.pump();
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pump();
-    expect(find.byType(FlutterMap), findsOneWidget);
-    expect(find.text('Latest'), findsOneWidget);
-    expect(tracker.calls, contains('route N'));
-    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('without a connection the phone\'s own latest trip is shown', (tester) async {

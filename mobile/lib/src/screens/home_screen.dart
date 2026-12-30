@@ -18,10 +18,9 @@ import 'setup_items.dart';
 import 'sync_screen.dart';
 import 'tracking_card.dart';
 import 'trip_facts.dart';
-import 'trip_map_screen.dart';
 import 'trips_screen.dart';
 
-enum _Tab { home, trips, map, profile }
+enum _Tab { home, trips, sync, profile }
 
 /// The main pages of the app, with the tabs that lead to them.
 class HomeScreen extends ConsumerStatefulWidget {
@@ -180,13 +179,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         appBar: switch (_tab) {
           _Tab.home => _header(),
           // These have their own.
-          _Tab.trips || _Tab.map => null,
+          _Tab.trips || _Tab.sync => null,
           _Tab.profile => AppBar(title: const Text('Profile')),
         },
         body: switch (_tab) {
           _Tab.home => _page(_home()),
           _Tab.trips => TripsScreen(onBack: () => _open(_Tab.home)),
-          _Tab.map => const _LatestMap(),
+          _Tab.sync => SyncScreen(notices: _warnings()),
           _Tab.profile => _page(_profile()),
         },
         bottomNavigationBar: PillBar(
@@ -195,7 +194,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           tabs: const [
             PillTab(Icons.home_outlined, Icons.home, 'Home'),
             PillTab(Icons.route_outlined, Icons.route, 'Trips'),
-            PillTab(Icons.map_outlined, Icons.map, 'Map'),
+            PillTab(Icons.sync, Icons.sync, 'Sync'),
             PillTab(Icons.person_outline, Icons.person, 'Profile'),
           ],
         ),
@@ -339,11 +338,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   /// Side by side, unless large text needs the whole width.
   Widget _phoneTiles() {
     final status = widget.status;
-    final sync = _SyncTile(
-      status: status,
-      onSync: _syncNow,
-      onOpen: () => _show(const SyncScreen()),
-    );
+    final sync = _SyncTile(status: status, onSync: _syncNow, onOpen: () => _open(_Tab.sync));
     final battery = status.phone.batteryPercent;
     final narrow = MediaQuery.sizeOf(context).width < MediaQuery.textScalerOf(context).scale(290);
     return Padding(
@@ -426,15 +421,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             const Divider(),
             ListTile(
               minTileHeight: 68,
-              leading: const Icon(Icons.sync),
-              title: const Text('Sync', style: bold),
-              subtitle: Text('${status.pending + status.extras.length} waiting on this phone'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () => _show(const SyncScreen()),
-            ),
-            const Divider(),
-            ListTile(
-              minTileHeight: 68,
               leading: const Icon(Icons.privacy_tip_outlined),
               title: const Text('Location and privacy', style: bold),
               subtitle: const Text('What is recorded, and who sees it'),
@@ -458,33 +444,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       ),
     ];
   }
-}
-
-/// The map of the trip that is running, or of the last one.
-class _LatestMap extends ConsumerWidget {
-  const _LatestMap();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => switch (ref.watch(latestTripProvider)) {
-    AsyncValue(value: final trip?) => TripMapScreen(
-      // Another trip, or the end of this one, is another map.
-      key: ValueKey((trip.id, trip.endedAt == null)),
-      trip: trip,
-    ),
-    AsyncValue(isLoading: true) => const Center(child: CircularProgressIndicator()),
-    _ => Scaffold(
-      appBar: AppBar(title: const Text('Map')),
-      body: const Center(
-        child: Padding(
-          padding: EdgeInsets.all(24),
-          child: Text(
-            'Your latest trip is shown here once you have recorded one.',
-            textAlign: TextAlign.center,
-          ),
-        ),
-      ),
-    ),
-  };
 }
 
 /// Null seconds means the organisation's interval; closing the dialog returns no choice at all.

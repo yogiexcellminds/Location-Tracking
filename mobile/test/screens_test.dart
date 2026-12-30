@@ -293,6 +293,9 @@ void main() {
   testWidgets('an expired sign-in is explained', (tester) async {
     await open(tester, FakeTracker(status(signInRequired: true)));
     expect(find.textContaining('Your sign-in has expired'), findsOneWidget);
+    await tester.tap(find.text('Sync'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Your sign-in has expired'), findsOneWidget);
   });
 
   testWidgets('an iPhone records trips and names its own settings', (tester) async {
@@ -310,7 +313,7 @@ void main() {
     expect(blocked.calls, ['open backgroundLocation']);
   });
 
-  testWidgets('the tabs lead to trips, map and profile, and back leads home', (tester) async {
+  testWidgets('the tabs lead to trips, sync and profile, and back leads home', (tester) async {
     final tracker = FakeTracker(status(iphone: true, pending: 1));
     await open(tester, tracker);
     Future<void> tab(String name) async {
@@ -324,11 +327,9 @@ void main() {
     await tester.tap(find.text('Upload now'));
     await tester.pumpAndSettle();
     expect(tracker.calls, ['sync']);
-    await tester.tap(find.byType(BackButton));
-    await tester.pumpAndSettle();
-
-    await tab('Map');
-    expect(find.textContaining('Your latest trip is shown here'), findsOneWidget);
+    await tab('Home');
+    await tab('Sync');
+    expect(find.text('1 record pending'), findsOneWidget);
 
     await tab('Profile');
     expect(find.text('iOS version'), findsOneWidget);
@@ -385,7 +386,7 @@ void main() {
         tester.platformDispatcher.textScaleFactorTestValue = 2;
         tester.platformDispatcher.platformBrightnessTestValue = look;
         addTearDown(tester.platformDispatcher.clearAllTestValues);
-        for (final name in ['Home', 'Trips', 'Profile']) {
+        for (final name in ['Home', 'Trips', 'Sync', 'Profile']) {
           await tester.tap(find.descendant(of: find.byType(PillBar), matching: find.text(name)));
           await tester.pumpAndSettle();
           await tester.drag(find.byType(ListView).first, const Offset(0, -900));
