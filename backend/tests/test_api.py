@@ -303,3 +303,9 @@ def test_the_privacy_policy_is_public_once_it_is_complete(client, monkeypatch, t
     assert reply.status_code == 200
     assert reply.headers["content-type"].startswith("text/html")
     assert "Example Ltd" in reply.text
+
+
+def test_the_privacy_policy_is_complete(client):
+    reply = client.get("/privacy")
+    assert reply.status_code == 200
+    assert "hr@excellminds.com" in reply.text
