@@ -125,6 +125,10 @@ describe('administration', () => {
       stationary_radius_m: 25,
       max_speed_mps: 33.337,
       gap_threshold_seconds: 900,
+      foot_interval_seconds: 10,
+      walking_max_speed_mps: 11 / 3.6,
+      running_max_speed_mps: 25 / 3.6,
+      foot_gap_threshold_seconds: 90,
       heartbeat_timeout_seconds: 1201,
       max_future_skew_seconds: 300,
       stop_radius_m: 100,
@@ -145,11 +149,17 @@ describe('administration', () => {
     server.expectNone('/api/v1/admin/tracking-policy');
     gap.value = '20';
     page.querySelector<HTMLSelectElement>('[name=interval_seconds]')!.value = '5';
+    page.querySelector<HTMLSelectElement>('[name=foot_interval_seconds]')!.value = '5';
+    const silence = page.querySelector<HTMLInputElement>('[name=foot_gap_threshold_seconds]')!;
+    expect(silence.value).toBe('90');
+    silence.value = '120';
     submit(page);
     const request = server.expectOne('/api/v1/admin/tracking-policy');
     expect(request.request.body).toEqual({
       ...policy,
       interval_seconds: 5,
+      foot_interval_seconds: 5,
+      foot_gap_threshold_seconds: 120,
       gap_threshold_seconds: 1200,
     });
   });

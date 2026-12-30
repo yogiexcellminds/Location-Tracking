@@ -93,7 +93,7 @@ class Phone:
     def post(self, path: str, body: dict, **headers: str):
         return self.client.post(path, json=body, headers=self.headers | headers)
 
-    def start(self, started_at: datetime, interval: int = 60) -> str:
+    def start(self, started_at: datetime, interval: int = 60, mode: str | None = None) -> str:
         session_id = str(uuid.uuid4())
         response = self.post(
             "/tracking/sessions",
@@ -102,6 +102,7 @@ class Phone:
                 "device_id": self.device_id,
                 "started_at": started_at.isoformat(),
                 "interval_seconds": interval,
+                "travel_mode": mode,
             },
         )
         assert response.status_code == 200, response.text

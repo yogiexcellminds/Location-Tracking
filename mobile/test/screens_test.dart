@@ -276,6 +276,19 @@ void main() {
     expect(find.text('Every 5 minutes'), findsOneWidget);
   });
 
+  testWidgets('walking and running have the interval of the organisation', (tester) async {
+    final tracker = FakeTracker(status(chosenIntervalSeconds: 300, footIntervalSeconds: 10));
+    await open(tester, tracker);
+    expect(find.text('Records every 10 seconds'), findsOneWidget);
+    expect(find.text('Change'), findsNothing);
+    await tester.tap(find.text('Driving'));
+    await tester.pumpAndSettle();
+    expect(find.text('Records every 5 minutes ·'), findsOneWidget);
+    await tester.tap(find.text('Change'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Walking and running are recorded every 10 seconds'), findsOne);
+  });
+
   testWidgets('an expired sign-in is explained', (tester) async {
     await open(tester, FakeTracker(status(signInRequired: true)));
     expect(find.textContaining('Your sign-in has expired'), findsOneWidget);

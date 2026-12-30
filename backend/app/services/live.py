@@ -39,6 +39,7 @@ def positions(
             TrackingSession.interval_seconds,
             TrackingSession.started_at,
             Device.last_sync_at,
+            TrackingSession.assessed["centre"].label("centre"),
         )
         .join(Device, Device.device_id == TrackingSession.device_id)
         .where(
@@ -101,6 +102,7 @@ def positions(
             trip.c.started_at.label("trip_started_at"),
             trip.c.interval_seconds,
             trip.c.last_sync_at,
+            trip.c.centre,
             latest.c.session_id.label("position_trip_id"),
             latest.c.event_time.label("recorded_at"),
             latest.c.received_at,
@@ -126,7 +128,11 @@ def positions(
 def _with_status(row: dict[str, Any], now: datetime) -> dict[str, Any]:
     moved = row.pop("recent_movement_m")
     synced = row.pop("last_sync_at")
+    centre = row.pop("centre")
     of_trip = row.pop("position_trip_id") == row["trip_id"]
+    if of_trip and centre:
+        # Standing still on foot: the middle, not the latest drift. See services/foot.py.
+        row["latitude"], row["longitude"], _ = centre
     if row["trip_id"] is None:
         return row | {"status": "NOT_TRACKING", "live": False, "connected": False}
     limit = fresh_seconds(row["interval_seconds"])

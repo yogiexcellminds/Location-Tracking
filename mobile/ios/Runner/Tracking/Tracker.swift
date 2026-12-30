@@ -14,6 +14,48 @@ struct ActiveSession: Codable, Equatable {
   let intervalSeconds: Int
   /// Nil for a trip that an older version of the app started.
   var travelMode: String?
+
+  static let onFoot = ["WALKING", "RUNNING"]
+  var isOnFoot: Bool { travelMode.map(Self.onFoot.contains) ?? false }
+}
+
+/// Keeps the most accurate of the readings of each interval. Intervals are counted from the start
+/// of the trip, as the server does when it works out how complete the trip is.
+struct BestReading {
+  let startedAt: Date
+  let seconds: Double
+  private var best: CLLocation?
+  private var current = -1_000_000
+
+  init(startedAt: Date, seconds: Int) {
+    self.startedAt = startedAt
+    self.seconds = Double(seconds)
+  }
+
+  private func interval(_ time: Date) -> Int {
+    Int((time.timeIntervalSince(startedAt) / seconds).rounded(.down))
+  }
+
+  /// The best reading of the interval before, once a reading of a later one arrives.
+  mutating func add(_ location: CLLocation) -> CLLocation? {
+    let interval = interval(location.timestamp)
+    // Late readings of an interval already saved would put two points into it. Much earlier ones
+    // mean that the phone's clock was set back.
+    let late = interval < current && current - interval <= 2
+    guard location.horizontalAccuracy >= 0, !late else { return nil }
+    let done = interval != current ? take() : nil
+    current = interval
+    if best.map({ location.horizontalAccuracy < $0.horizontalAccuracy }) ?? true { best = location }
+    return done
+  }
+
+  /// What waits, when no more readings of its interval can come.
+  mutating func takeIfOver(_ now: Date) -> CLLocation? { interval(now) > current ? take() : nil }
+
+  mutating func take() -> CLLocation? {
+    defer { best = nil }
+    return best
+  }
 }
 
 /// The one place that owns sign-in, tracking sessions and the outbox. It works without the Flutter
@@ -71,6 +113,7 @@ final class Tracker {
   private var signInRequired = false
   private var storageFailed = false
   private var mockReportedFor: String?
+  private var reading: (trip: String, best: BestReading)?
   private var health = Health()
   private var timer: Timer?
   private var nextMaintenance = Date.distantPast
@@ -175,7 +218,7 @@ final class Tracker {
     }
     if session == nil {
       let new = ActiveSession(
-        id: newId(), startedAt: Date(), intervalSeconds: chosenInterval ?? organisationInterval,
+        id: newId(), startedAt: Date(), intervalSeconds: interval(for: travelMode),
         travelMode: travelMode)
       do {
         try store.together {
@@ -211,6 +254,8 @@ final class Tracker {
     guard session != nil else { return }
     await checkHealth("live")
     guard let session, let owner = api.account?.username else { return }
+    if reading?.trip == session.id, let waiting = reading?.best.take() { record(waiting, session) }
+    reading = nil
     recordEvent("TRACKING_STOPPED", payload: ["reason": reason])
     location.stop()
     timer?.invalidate()
@@ -266,6 +311,15 @@ final class Tracker {
     api.account.flatMap { $0.isSignedOut ? nil : $0.username }
   }
 
+  /// On foot the organisation decides: with longer intervals the route cannot be followed.
+  private func interval(for travelMode: String) -> Int {
+    let onFoot = ActiveSession.onFoot.contains(travelMode) ? footInterval : nil
+    return onFoot ?? chosenInterval ?? organisationInterval
+  }
+
+  /// Nil while the server has not sent one.
+  private var footInterval: Int? { store.value("foot_interval_seconds") }
+
   private var chosenInterval: Int? {
     signedInUser.flatMap { store.value("chosen_interval_\($0)") }
   }
@@ -278,12 +332,34 @@ final class Tracker {
 
   private func received(_ location: CLLocation) {
     guard let session else { return }
-    if Self.isDue(location, session: session, last: store.value("last_point_at")) {
+    if session.isOnFoot {
+      receivedOnFoot(location, session)
+    } else if Self.isDue(location, session: session, last: store.value("last_point_at")) {
       record(location, session)
       // Managers follow the trip live. After a failure, or to save battery, this waits.
       if Date() >= nextUpload { upload() }
     }
     maintain()
+  }
+
+  private func receivedOnFoot(_ location: CLLocation, _ session: ActiveSession) {
+    if reading?.trip != session.id {
+      reading = (
+        session.id,
+        BestReading(startedAt: session.startedAt, seconds: session.intervalSeconds)
+      )
+    }
+    // iOS first sends where the phone was before the trip, unless the clock was set back since.
+    if location.timestamp < session.startedAt, session.startedAt <= Date() { return }
+    guard let best = reading?.best.add(location) else { return }
+    record(best, session)
+    if Date() >= nextUpload { upload() }
+  }
+
+  /// Saves a reading that waits although its interval is over, such as when GPS was lost.
+  private func saveWaiting() {
+    guard let session, reading?.trip == session.id else { return }
+    if let best = reading?.best.takeIfOver(Date()) { record(best, session) }
   }
 
   /// iOS sends about one location a second, whatever the interval. The first ones after a pause can
@@ -415,7 +491,9 @@ final class Tracker {
 
   /// iOS says this when the engineer swipes the app away while it is recording.
   func closing() {
-    if session != nil { try? store.set("closed_at", encoding: Date()) }
+    guard let session else { return }
+    if let waiting = reading?.best.take() { record(waiting, session) }
+    try? store.set("closed_at", encoding: Date())
   }
 
   // MARK: Upload
@@ -427,6 +505,7 @@ final class Tracker {
     nextMaintenance = now.addingTimeInterval(Self.maintenanceSeconds - 1)
     try? store.set("last_alive_at", encoding: now)
     Task { await checkHealth("live") }
+    saveWaiting()
     if now >= nextUpload { upload() }
   }
 
@@ -670,6 +749,7 @@ final class Tracker {
       "organisationIntervalSeconds": organisationInterval,
       "intervalOptions": intervalOptions,
       "chosenIntervalSeconds": chosenInterval,
+      "footIntervalSeconds": footInterval,
       "travelMode": session != nil ? session?.travelMode : store.text("travel_mode_\(owner)"),
       "serviceRunning": location.running,
       "online": online,

@@ -50,6 +50,16 @@ describe('track', () => {
     expect(positionAt(track, at(15))).toBeNull();
   });
 
+  it('draws and plays back a walk along its smooth line', () => {
+    const walk = buildTrack([point(0, { line: [5, 71] }), point(2, { line: [7, 71] })])!;
+    expect(walk.stretches[0].points.map(({ drawn }) => drawn)).toEqual([
+      [5, 71],
+      [7, 71],
+    ]);
+    expect(positionAt(walk, at(1))).toMatchObject({ latitude: 6, longitude: 71 });
+    expect(walk.stretches[0].points[0].latitude, 'the recorded place').toBe(0);
+  });
+
   it('jumps over gaps and stops at the end', () => {
     expect(advance(track, at(1.5), MINUTE)).toBe(at(30));
     expect(advance(track, at(31), 5 * MINUTE)).toBe(at(60));

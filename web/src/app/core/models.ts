@@ -108,6 +108,8 @@ export interface RoutePoint {
   reason: string | null;
   segment_distance_m: number;
   gap_before: boolean;
+  /** Where the smooth line of a walk or run has this point. Not sent by older servers. */
+  line?: [number, number] | null;
 }
 
 export interface Route {
@@ -263,6 +265,10 @@ export interface TrackingPolicy {
   stationary_radius_m: number;
   max_speed_mps: number;
   gap_threshold_seconds: number;
+  foot_interval_seconds: number;
+  walking_max_speed_mps: number;
+  running_max_speed_mps: number;
+  foot_gap_threshold_seconds: number;
   heartbeat_timeout_seconds: number;
   max_future_skew_seconds: number;
   stop_radius_m: number;

@@ -1,5 +1,8 @@
 """Point quality and distance calculation. Pure functions: no database, no clock.
 
+For driving, and for trips of older apps that did not say how the engineer travelled. Walking and
+running follow services/foot.py.
+
 Rules, applied in time order within one tracking session:
 
 1. Mock locations and future timestamps are rejected.
@@ -32,6 +35,7 @@ class Point(Protocol):
     latitude: float
     longitude: float
     accuracy_m: float | None
+    speed_mps: float | None
     is_mock: bool
 
 
@@ -70,12 +74,8 @@ class Assessor[P: Point]:
     def add(self, point: P) -> list[tuple[P, Assessment]]:
         """The point's result, after that of the departure it confirms, if any."""
         policy = self.policy
-        if point.is_mock:
-            return [(point, Assessment("REJECTED", "MOCK_LOCATION"))]
-        if point.event_time - point.received_at > timedelta(seconds=policy.max_future_skew_seconds):
-            return [(point, Assessment("REJECTED", "FUTURE_TIMESTAMP"))]
-        if point.accuracy_m is None or point.accuracy_m > policy.max_accuracy_m:
-            return [(point, Assessment("LOW_CONFIDENCE", "POOR_ACCURACY"))]
+        if refused := self._refused(point):
+            return [(point, refused)]
         if self.previous is None or self.anchor is None:
             self.previous = self.anchor = point
             return [(point, Assessment("ACCEPTED"))]
@@ -88,13 +88,31 @@ class Assessor[P: Point]:
         if elapsed <= 0:
             return [(point, Assessment("REJECTED", "DUPLICATE_TIMESTAMP"))]
 
-        noise = max(policy.stationary_radius_m, point.accuracy_m, self.anchor.accuracy_m or 0)
+        noise = self._noise(point, self.anchor)
         jump = distance_m(self.previous, point)
         # Within the noise radius a high apparent speed is jitter, not an implausible jump.
         if jump > noise and jump / elapsed > policy.max_speed_mps:
             return [(point, Assessment("REJECTED", "IMPLAUSIBLE_SPEED"))]
 
         self.previous = point
+        return self._count(point)
+
+    def _refused(self, point: P) -> Assessment | None:
+        """Why the point is of no use, whatever came before it."""
+        if point.is_mock:
+            return Assessment("REJECTED", "MOCK_LOCATION")
+        skew = timedelta(seconds=self.policy.max_future_skew_seconds)
+        if point.event_time - point.received_at > skew:
+            return Assessment("REJECTED", "FUTURE_TIMESTAMP")
+        if point.accuracy_m is None or point.accuracy_m > self.policy.max_accuracy_m:
+            return Assessment("LOW_CONFIDENCE", "POOR_ACCURACY")
+        return None
+
+    def _noise(self, *points: P) -> float:
+        return max(self.policy.stationary_radius_m, *(p.accuracy_m or 0 for p in points))
+
+    def _count(self, point: P) -> list[tuple[P, Assessment]]:
+        noise = self._noise(point, self.anchor)
         moved = distance_m(self.anchor, point)
         if moved <= noise:
             self.unconfirmed = None
@@ -118,7 +136,10 @@ class Assessor[P: Point]:
 
 def assess(points: Sequence[Point], policy: TrackingPolicy) -> list[Assessment]:
     """Assess `points`, which must be sorted by event_time, returning one result per point."""
-    assessor = Assessor(policy)
+    return assess_with(Assessor(policy), points)
+
+
+def assess_with(assessor: Assessor, points: Sequence[Point]) -> list[Assessment]:
     # By identity: two points can be equal. A confirmed departure replaces its first result.
     results = {id(p): result for point in points for p, result in assessor.add(point)}
     return [results[id(point)] for point in points]

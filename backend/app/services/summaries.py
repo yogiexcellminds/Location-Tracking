@@ -2,6 +2,7 @@
 
 import uuid
 from datetime import UTC, date, datetime, timedelta
+from typing import Any
 
 from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
@@ -9,12 +10,13 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.models import DailySummary, GpsPoint, TrackingSession
-from app.services import gps
+from app.services import foot, gps
 from app.services.days import day_start as start_of
-from app.services.policy import TrackingPolicy
+from app.services.policy import ON_FOOT, TrackingPolicy
 
 # What gps.Assessor remembers, and the settings its results depend on.
 _KEPT = ("previous", "anchor", "unconfirmed")
+_KEPT_ON_FOOT = ("start", "suspects", "recent")
 _RULES = {
     "max_accuracy_m",
     "stationary_radius_m",
@@ -39,21 +41,19 @@ def recalculate(
 
     The caller must hold the device row lock, which serialises recalculation per device.
     """
-    # Engineers choose their own interval, so the policy's check that a gap is at least two of them
-    # does not cover it. Without this, every point of a slow trip would be a gap: no distance.
-    gap = max(policy.gap_threshold_seconds, 2 * session.interval_seconds)
-    policy = policy.model_copy(update={"gap_threshold_seconds": gap})
-    rules = policy.model_dump(include=_RULES) | {"version": gps.ALGORITHM_VERSION}
+    policy = policy.for_trip(session.travel_mode, session.interval_seconds)
+    on_foot = session.travel_mode in ON_FOOT
+    version = foot.VERSION if on_foot else gps.ALGORITHM_VERSION
+    rules = policy.model_dump(include=_RULES) | {"version": version}
     done = session.assessed
     until = datetime.fromisoformat(done["until"]) if done else None
     continues = since and until and since > until and done["rules"] == rules
     query = select(GpsPoint).where(GpsPoint.session_id == session.session_id)
     if continues:
         query = query.where(GpsPoint.event_time > until)
-        kept = {key: done[key] and db.get(GpsPoint, uuid.UUID(done[key])) for key in _KEPT}
-        assessor = gps.Assessor(policy, **kept)
+        assessor = _continue(db, policy, done, on_foot)
     else:
-        assessor = gps.Assessor(policy)
+        assessor = (foot.FootAssessor if on_foot else gps.Assessor)(policy)
     points = db.scalars(query.order_by(GpsPoint.event_time, GpsPoint.client_record_id)).all()
     results = {p.location_id: (p, result) for point in points for p, result in assessor.add(point)}
     changes = []
@@ -74,6 +74,12 @@ def recalculate(
             "rules": rules,
             **{key: _id(getattr(assessor, key)) for key in _KEPT},
         }
+        if isinstance(assessor, foot.FootAssessor):
+            centre = assessor.centre
+            session.assessed |= {
+                **{key: [_id(p) for p in getattr(assessor, key)] for key in _KEPT_ON_FOOT},
+                "centre": centre and [centre.latitude, centre.longitude, centre.weight],
+            }
 
     tz = get_settings().tz
     # A future-dated point must not create a summary for a day that has not happened.
@@ -87,6 +93,35 @@ def recalculate(
         days.add(session.ended_at.astimezone(tz).date())
     for day in days:
         _summarise_day(db, session.engineer_id, session.device_id, day)
+
+
+def _continue(
+    db: Session, policy: TrackingPolicy, done: dict[str, Any], on_foot: bool
+) -> gps.Assessor:
+    """An assessor that remembers what the one of the last upload knew."""
+    if not on_foot:
+        kept = {key: done[key] and db.get(GpsPoint, uuid.UUID(done[key])) for key in _KEPT}
+        return gps.Assessor(policy, **kept)
+    ids = {done[key] for key in _KEPT if done[key]}.union(*(done[key] for key in _KEPT_ON_FOOT))
+    found = db.scalars(select(GpsPoint).where(GpsPoint.location_id.in_(map(uuid.UUID, ids))))
+    points = {_id(point): point for point in found}
+    return foot.FootAssessor(
+        policy,
+        **{key: points.get(done[key]) for key in _KEPT},
+        **{key: [points[i] for i in done[key]] for key in _KEPT_ON_FOOT},
+        centre=foot.Place(*done["centre"]) if done["centre"] else None,
+    )
+
+
+def gap_seconds(session: TrackingSession, policy: TrackingPolicy) -> int:
+    """How long a silence of this trip must be to count as a gap."""
+    rules = (session.assessed or {}).get("rules", {})
+    if session.travel_mode in ON_FOOT and rules.get("version") != foot.VERSION:
+        # Worked out before walking and running had rules of their own, and left as it was.
+        return policy.for_trip(None, session.interval_seconds).gap_threshold_seconds
+    if session.travel_mode in ON_FOOT:
+        return rules["gap_threshold_seconds"]
+    return policy.for_trip(session.travel_mode, session.interval_seconds).gap_threshold_seconds
 
 
 def _id(point: GpsPoint | None) -> str | None:

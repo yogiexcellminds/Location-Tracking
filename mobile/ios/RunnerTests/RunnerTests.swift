@@ -101,7 +101,7 @@ final class TrackerTests: XCTestCase {
   }
 
   func testEachLocationIsSentAsItIsRecorded() async throws {
-    try await tracker.startTracking("WALKING")
+    try await tracker.startTracking("DRIVING")
     await tracker.uploadNow()
     let start = Date()
     for minute in 0..<3 {
@@ -119,7 +119,7 @@ final class TrackerTests: XCTestCase {
 
   func testARefusedRecordIsKeptAndDoesNotBlockTheRest() async throws {
     FakeServer.offline = true
-    try await tracker.startTracking("WALKING")
+    try await tracker.startTracking("DRIVING")
     send(Date())
     FakeServer.offline = false
     FakeServer.refusePoints = true
@@ -130,7 +130,7 @@ final class TrackerTests: XCTestCase {
 
   func testAWifiSignInPageIsNotASuccessfulUpload() async throws {
     FakeServer.page = true
-    try await tracker.startTracking("WALKING")
+    try await tracker.startTracking("DRIVING")
     send(Date())
     await tracker.uploadNow()
     XCTAssertEqual(try stored(.sessionStart).count, 1)
@@ -243,6 +243,32 @@ final class TrackerTests: XCTestCase {
     XCTAssertEqual(tracker.session?.intervalSeconds, 5)
   }
 
+  func testOnFootTheMostAccurateReadingOfEachIntervalIsSaved() async throws {
+    FakeServer.offline = true
+    try store.set("foot_interval_seconds", encoding: 10)
+    try store.set("chosen_interval_asha", encoding: 300)
+    try await tracker.startTracking("RUNNING")
+    let start = try XCTUnwrap(tracker.session)
+    XCTAssertEqual(start.intervalSeconds, 10)
+    func read(_ second: Double, _ accuracy: Double) {
+      send(start.startedAt.addingTimeInterval(second), accuracy: accuracy)
+    }
+    for (second, accuracy) in [(-60, 2), (1, 40), (3, 12), (5, -1), (7, 25)] {
+      read(Double(second), Double(accuracy))
+    }
+    XCTAssertEqual(try stored(.point).count, 0, "the interval is not over")
+    read(11, 30)
+    read(9, 3)  // Late: its interval has a point already.
+    read(15, 8)
+    try await tracker.stopTracking()
+    XCTAssertEqual(try stored(.point).compactMap { $0["accuracy_m"] as? Double }, [12, 8])
+
+    try await tracker.startTracking("DRIVING")
+    XCTAssertEqual(tracker.session?.intervalSeconds, 300)
+    send(Date(), accuracy: 20)
+    XCTAssertNotNil(tracker.status()["lastPointAt"] as? Int, "driving saves the first one at once")
+  }
+
   func testTheEngineerAgreesToTheLocationNoticeOnce() throws {
     XCTAssertEqual(tracker.status()["noticeAccepted"] as? Bool, false)
     try tracker.acceptNotice()
@@ -349,7 +375,7 @@ final class TrackerTests: XCTestCase {
   }
 
   func testLocationsGoFirstAndAFailingPhotoDoesNotHoldThemUp() async throws {
-    try await tracker.startTracking("WALKING")
+    try await tracker.startTracking("DRIVING")
     await tracker.uploadNow()
     FakeServer.photoStatus = 502
     FakeServer.requests = []

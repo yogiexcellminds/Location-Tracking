@@ -23,7 +23,13 @@ data class ActiveSession(
     val intervalSeconds: Int,
     /** Null for a trip that an older version of the app started. */
     val travelMode: String? = null,
-)
+) {
+    val onFoot get() = travelMode in ON_FOOT
+
+    companion object {
+        val ON_FOOT = listOf("WALKING", "RUNNING")
+    }
+}
 
 /**
  * Small facts that must survive a restart. Writes use commit(), not apply(), because the process
@@ -111,6 +117,11 @@ class LocalState(context: Context, private val box: SecretBox) {
     var intervalSeconds: Int
         get() = prefs.getInt("interval_seconds", 60)
         set(value) { prefs.edit().putInt("interval_seconds", value).commit() }
+
+    /** For walking and running. 0 while the server has not sent one. */
+    var footIntervalSeconds: Int
+        get() = prefs.getInt("foot_interval_seconds", 0)
+        set(value) { prefs.edit().putInt("foot_interval_seconds", value).commit() }
 
     /** What the server accepts. One that does not say accepts only these four. */
     var intervalOptions: List<Int>

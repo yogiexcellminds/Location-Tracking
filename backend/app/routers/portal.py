@@ -197,7 +197,7 @@ def get_route(engineer_id: uuid.UUID, day: date, user: PortalUser, db: Db) -> di
     who = scope.engineers(user, engineer_id)
     if db.scalar(who) is None:
         raise ApiError(404, "ENGINEER_NOT_FOUND", "Engineer was not found.")
-    points = _rows(db, reports.route_points(who, day))
+    points = routes.add_lines(db, _rows(db, reports.route_points(who, day)))
     return {
         "distance_m": sum(p["segment_distance_m"] for p in points),
         "trips": _rows(db, reports.trips_of_day(who, day)),
@@ -230,7 +230,7 @@ def get_trip(trip_id: uuid.UUID, user: PortalUser, db: Db) -> dict[str, Any]:
         raise ApiError(404, "TRIP_NOT_FOUND", "Trip was not found.")
     return {
         **trip,
-        "points": _rows(db, reports.trip_points(who, trip_id)),
+        "points": routes.add_lines(db, _rows(db, reports.trip_points(who, trip_id))),
         "photos": _rows(db, reports.trip_photos(trip_id)),
     }
 

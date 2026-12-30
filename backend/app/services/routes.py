@@ -5,6 +5,7 @@ import uuid
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from enum import Enum
+from types import SimpleNamespace
 from typing import Any
 
 from sqlalchemy import delete, func, or_, select, text, update
@@ -13,10 +14,13 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.models import GpsPoint, RouteMatch, RoutePiece, TrackingSession
-from app.services import gps, matching, reports, valhalla
+from app.services import gps, matching, reports, smoothing, valhalla
+from app.services.policy import ON_FOOT
 
 # At street level this is about the width of the drawn line.
 GPS_TOLERANCE_M = 10
+# On foot the line is smooth already, and a corner is only a few metres large.
+FOOT_TOLERANCE_M = 2
 # A road must stay on the road.
 ROAD_TOLERANCE_M = 2
 LEASE = timedelta(minutes=10)
@@ -100,6 +104,8 @@ def match_next(open_session: Callable[[], Session]) -> Outcome:
         revision, mode, ended = match.revision, trip.travel_mode, trip.status == "ENDED"
         after = None if ended else _continue_from(db, match)
         points = _points(db, job, after)
+        if mode in ON_FOOT:
+            points = _smoothed(db, job, mode, points)
 
     def ask(body: dict[str, Any]) -> dict[str, Any]:
         return valhalla.trace_attributes(
@@ -193,6 +199,25 @@ def _points(db: Session, trip_id: uuid.UUID, after: datetime | None) -> list[Any
     return list(db.execute(query))
 
 
+def _smoothed(db: Session, trip_id: uuid.UUID, mode: str, points: list[Any]) -> list[Any]:
+    """The same points, each where the smooth line has it. That depends on the whole trip."""
+    places = {p.event_time: at for p, at in smooth_line(db, trip_id, mode)}
+    moved = []
+    for p in points:
+        # Without a place, an upload has just now rejected the point. The next match follows.
+        latitude, longitude = places.get(p.event_time, (p.latitude, p.longitude))
+        moved.append(
+            SimpleNamespace(**{**p._mapping, "latitude": latitude, "longitude": longitude})
+        )
+    return moved
+
+
+def smooth_line(db: Session, trip_id: uuid.UUID, mode: str) -> list[tuple[Any, matching.Position]]:
+    """A trip's accepted points and where to draw them. Every map draws walking and running so."""
+    points = _points(db, trip_id, None)
+    return list(zip(points, smoothing.smooth(points, mode), strict=True))
+
+
 def _store(
     db: Session, trip_id: uuid.UUID, after: datetime | None, pieces: list[matching.Piece]
 ) -> None:
@@ -275,6 +300,11 @@ def drawn(db: Session, trip_id: uuid.UUID, *, original: bool = False) -> dict[st
     lines: list[list[matching.Position]] = []
     kinds: list[str] = []
     until = None
+    mode = db.scalar(
+        select(TrackingSession.travel_mode).where(TrackingSession.session_id == trip_id)
+    )
+    on_foot = mode in ON_FOOT and not original
+    smooth = smooth_line(db, trip_id, mode) if on_foot else []
     if matching_state and not original:
         pieces = (
             select(
@@ -288,6 +318,8 @@ def drawn(db: Session, trip_id: uuid.UUID, *, original: bool = False) -> dict[st
         )
         for kind, starts_at, ends_at, shape in db.execute(pieces):
             line = [(lat, lon) for lon, lat in json.loads(shape)["coordinates"]]
+            if on_foot and kind == matching.GPS:
+                line = _along(smooth, starts_at, ends_at, line)
             if starts_at == until:
                 if kinds[-1] == kind:
                     lines[-1] += line
@@ -299,21 +331,69 @@ def drawn(db: Session, trip_id: uuid.UUID, *, original: bool = False) -> dict[st
             until = ends_at
     # Recorded points that were not matched yet, or all of them.
     first = True
-    for latitude, longitude, gap_before, _ in db.execute(reports.trip_line(trip_id, until)):
+    if on_foot:
+        rest = [(*at, p.gap_before) for p, at in smooth if until is None or p.event_time > until]
+    else:
+        rest = [row[:3] for row in db.execute(reports.trip_line(trip_id, until))]
+    for latitude, longitude, gap_before in rest:
         if gap_before or not lines or (first and kinds[-1] != matching.GPS):
             lines.append([lines[-1][-1]] if lines and not gap_before else [])
             kinds.append(matching.GPS)
         first = False
         lines[-1].append((latitude, longitude))
     return {
-        "lines": [_simplified(line, kind) for line, kind in zip(lines, kinds, strict=True)],
+        "lines": [
+            _simplified(line, kind, on_foot) for line, kind in zip(lines, kinds, strict=True)
+        ],
         "kinds": kinds,
         "matching": matching_state,
     }
 
 
-def _simplified(line: list[matching.Position], kind: str) -> list[matching.Position]:
-    tolerance = ROAD_TOLERANCE_M if kind == matching.MATCHED else GPS_TOLERANCE_M
+def _along(
+    smooth: list[tuple[Any, matching.Position]],
+    starts_at: datetime,
+    ends_at: datetime,
+    line: list[matching.Position],
+) -> list[matching.Position]:
+    """A stored GPS piece has a point only every 25 m or more, which would cut corners. Its ends
+    stay, because they can lie on the road before or after it."""
+    ends = [line[0], line[-1]]
+    between = []
+    for p, at in smooth:
+        if starts_at < p.event_time < ends_at:
+            between.append(at)
+        # Trips matched before there was a smooth line end at the recorded point itself.
+        for i, time in enumerate((starts_at, ends_at)):
+            if p.event_time == time and matching.metres(ends[i], (p.latitude, p.longitude)) < 0.1:
+                ends[i] = at
+    return [ends[0], *between, ends[1]]
+
+
+def add_lines(db: Session, points: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Give each point of the portal's maps `line`: where the smooth line has it. None for points
+    that were not accepted, and for driving, which is drawn through the recorded points."""
+    trips = db.execute(
+        select(TrackingSession.session_id, TrackingSession.travel_mode).where(
+            TrackingSession.session_id.in_({p["session_id"] for p in points}),
+            TrackingSession.travel_mode.in_(ON_FOOT),
+        )
+    )
+    places = {
+        (trip_id, p.event_time): at
+        for trip_id, mode in trips
+        for p, at in smooth_line(db, trip_id, mode)
+    }
+    for p in points:
+        used = p["status"] == "ACCEPTED"
+        p["line"] = places.get((p["session_id"], p["event_time"])) if used else None
+    return points
+
+
+def _simplified(line: list[matching.Position], kind: str, on_foot: bool) -> list[matching.Position]:
+    tolerance = FOOT_TOLERANCE_M if on_foot else GPS_TOLERANCE_M
+    if kind == matching.MATCHED:
+        tolerance = ROAD_TOLERANCE_M
     return [(round(lat, 6), round(lon, 6)) for lat, lon in gps.simplify(line, tolerance)]
 
 

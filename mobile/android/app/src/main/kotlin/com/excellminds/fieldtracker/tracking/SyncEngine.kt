@@ -74,7 +74,8 @@ class SyncEngine(
     fun refreshConfiguration() {
         val config = api.call("GET", "/mobile/configuration")
         state.intervalSeconds = config.getInt("interval_seconds")
-        // Older servers do not send it.
+        // Older servers do not send these.
+        state.footIntervalSeconds = config.optInt("foot_interval_seconds")
         if (config.has("photo_id")) state.photoId = config.optText("photo_id")
         config.optJSONArray("interval_options")?.let { options ->
             state.intervalOptions = List(options.length()) { options.getInt(it) }

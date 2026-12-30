@@ -158,7 +158,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     await _confirm(
       'Start tracking',
       'Travelling by: ${mode.label}\n'
-          'Records location: ${intervalText(widget.status.nextIntervalSeconds)}\n\n'
+          'Records location: ${intervalText(widget.status.nextIntervalSeconds(mode))}\n\n'
           'Your managers can see your location live until you stop.',
       (tracker) => tracker.startTracking(mode),
     );
@@ -415,7 +415,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               minTileHeight: 68,
               leading: const Icon(Icons.timer_outlined),
               title: const Text('Record location', style: bold),
-              subtitle: Text(intervalText(status.nextIntervalSeconds)),
+              subtitle: Text(switch (status.footIntervalSeconds) {
+                final foot? =>
+                  'Driving: ${intervalText(status.nextIntervalSeconds(null)).toLowerCase()}\n'
+                      'On foot: ${intervalText(foot).toLowerCase()}',
+                null => intervalText(status.nextIntervalSeconds(null)),
+              }),
               trailing: const Icon(Icons.chevron_right),
               onTap: _busy ? null : _chooseInterval,
             ),
@@ -473,6 +478,10 @@ class _IntervalDialog extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
             child: Text(
+              '${switch (status.footIntervalSeconds) {
+                final foot? => 'This is for driving. Walking and running are recorded ${intervalText(foot).toLowerCase()}.\n\n',
+                null => '',
+              }}'
               'Recording more often follows your route more closely but uses more battery.'
               '${status.sessionActive ? ' A change applies from your next trip.' : ''}',
             ),
@@ -523,6 +532,10 @@ class _TrackingCard extends StatelessWidget {
     final theme = Theme.of(context);
     final muted = TextStyle(color: theme.colorScheme.onSurfaceVariant);
     final tones = Tones.of(context);
+    final next = status.nextIntervalSeconds(mode);
+    final shown = status.sessionActive ? status.intervalSeconds : next;
+    // The organisation decides how often a walk or run is recorded.
+    final fixed = status.footIntervalSeconds != null && (mode?.onFoot ?? false);
     // Cyan is only readable on navy.
     const on = (strong: Brand.cyan, soft: Brand.navySoft);
     final (icon, title, text, tone) = switch (status.stateAt(DateTime.now())) {
@@ -581,21 +594,22 @@ class _TrackingCard extends StatelessWidget {
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 Text(
-                  'Records ${intervalText(status.intervalSeconds).toLowerCase()} ·',
+                  'Records ${intervalText(shown).toLowerCase()}${fixed ? '' : ' ·'}',
                   style: muted,
                 ),
-                TextButton(
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    textStyle: const TextStyle(
-                      fontFamily: 'Inter',
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
+                if (!fixed)
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      textStyle: const TextStyle(
+                        fontFamily: 'Inter',
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
+                    onPressed: onChooseInterval,
+                    child: const Text('Change', semanticsLabel: 'Change how often'),
                   ),
-                  onPressed: onChooseInterval,
-                  child: const Text('Change', semanticsLabel: 'Change how often'),
-                ),
               ],
             ),
             const SizedBox(height: 8),
@@ -604,8 +618,8 @@ class _TrackingCard extends StatelessWidget {
               Fact('Started', timeText(status.sessionStartedAt)),
               Fact('Last location', timeText(status.lastPointAt)),
             ],
-            if (status.nextIntervalSeconds != status.intervalSeconds)
-              Fact('From your next trip', intervalText(status.nextIntervalSeconds)),
+            if (status.sessionActive && !fixed && next != status.intervalSeconds)
+              Fact('From your next trip', intervalText(next)),
             const SizedBox(height: 8),
             if (!status.sessionActive) ...[
               if (mode == null) ...[
