@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:fieldtracker/src/tracking/extra.dart';
 import 'package:fieldtracker/src/tracking/tracker_platform.dart';
 import 'package:fieldtracker/src/tracking/trip.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -306,6 +307,118 @@ void main() {
     tracker.calls.clear();
     await tester.pump(const Duration(minutes: 1));
     expect(tracker.calls, isEmpty);
+  });
+
+  testWidgets('the trips of chosen dates are asked for', (tester) async {
+    final today = DateTime.now();
+    Trip at(String id, DateTime start) => Trip(
+      id: id,
+      name: 'Trip $id',
+      startedAt: start,
+      endedAt: start.add(const Duration(minutes: 5)),
+      distanceM: 100,
+      intervalSeconds: 5,
+      phone: 'Phone',
+    );
+    final yesterday = DateUtils.addDaysToDate(today, -1);
+    final tracker = FakeTracker(
+      // Recorded on this phone, and not known to the server yet.
+      status(recentTrips: [at('N', DateUtils.dateOnly(today).add(const Duration(minutes: 1)))]),
+    )..history = [at('Y', yesterday), at('O', DateUtils.addDaysToDate(today, -20))];
+    await open(tester, tracker);
+    Future<void> choose(String option) async {
+      await tester.tap(find.byTooltip('Choose dates'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(option).last);
+      await tester.pumpAndSettle();
+    }
+
+    expect(find.textContaining('Trip '), findsNWidgets(3));
+    await choose('Yesterday');
+    final day = yesterday.toIso8601String().substring(0, 10);
+    expect(tracker.calls.last, 'trips 0 $day $day');
+    expect(find.text('Trip Y'), findsOneWidget);
+    expect(find.text('Trip N'), findsNothing, reason: 'it started today');
+    await choose('Today');
+    expect(find.text('Trip N'), findsOneWidget);
+    expect(find.text('Trip Y'), findsNothing);
+    await choose('Last 7 days');
+    expect(find.text('Trip N'), findsOneWidget);
+    expect(find.text('Trip Y'), findsOneWidget);
+    expect(find.text('Trip O'), findsNothing);
+    await choose('All dates');
+    expect(tracker.calls.last, 'trips 0');
+    expect(find.textContaining('Trip '), findsNWidgets(3));
+  });
+
+  group('a new trip name', () {
+    const old = '2026-12-25_07-10_RahulA';
+
+    Future<void> rename(WidgetTester tester, String name) async {
+      await tester.tap(find.byTooltip('Change name'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), name);
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('is on every screen at once and stays after the upload', (tester) async {
+      final tracker = FakeTracker(status())
+        ..history = [trip('A', area: true)]
+        ..lines = const [
+          [LatLng(18.50, 73.85), LatLng(18.51, 73.85)],
+        ];
+      await open(tester, tracker);
+      await tester.tap(find.text(old));
+      await tester.pumpAndSettle();
+      await rename(tester, 'Client visits');
+      expect(find.text('Client visits'), findsOneWidget, reason: 'before the phone reports it');
+
+      tracker.report(status(extras: const [Extra(ExtraKind.tripName, 'A', name: 'Client visits')]));
+      await tester.pumpAndSettle();
+      // Uploaded, but the answer to the next request is lost.
+      tracker.failure = const TrackerException('Cannot reach the server.');
+      tracker.report(status());
+      await tester.pumpAndSettle();
+      expect(find.text('Client visits'), findsOneWidget);
+      expect(find.text(old), findsNothing);
+
+      tracker.failure = null;
+      await tester.tap(find.text('View map'));
+      await tester.pumpAndSettle();
+      expect(find.text('Client visits'), findsOneWidget, reason: 'the title of the map');
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('Client visits'), findsOneWidget, reason: 'the list, without a refresh');
+      expect(find.text(old), findsNothing);
+    });
+
+    testWidgets('gives way to a later one from the server', (tester) async {
+      final tracker = FakeTracker(status())..history = [trip('A')];
+      await open(tester, tracker);
+      await tester.tap(find.text(old));
+      await tester.pumpAndSettle();
+      await rename(tester, 'First');
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('First'), findsOneWidget);
+      await tester.tap(find.byTooltip('Refresh'));
+      await tester.pumpAndSettle();
+      expect(find.text(old), findsOneWidget, reason: 'renamed again on another phone');
+    });
+
+    testWidgets('is not kept when the phone could not store it', (tester) async {
+      final tracker = FakeTracker(status())..history = [trip('A')];
+      await open(tester, tracker);
+      await tester.tap(find.text(old));
+      await tester.pumpAndSettle();
+      tracker.failure = const TrackerException('The storage is full.');
+      await rename(tester, 'Lost');
+      expect(find.text(old), findsOneWidget);
+      expect(find.text('Lost'), findsNothing);
+    });
   });
 
   test('only the route of a finished trip is kept on the phone', () {

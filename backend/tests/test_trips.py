@@ -119,6 +119,37 @@ def test_portal_filters(db, client, rahul, priya):
     assert ([t["trip_id"] for t in found["items"]], found["total"]) == ([late], 1)
 
 
+def test_own_trips_of_chosen_dates(client, rahul):
+    # Both around midnight in Asia/Kolkata, which decides, not UTC.
+    late = drive(rahul, datetime(2025, 12, 25, 18, 28, tzinfo=UTC))
+    after = drive(rahul, datetime(2025, 12, 25, 18, 31, tzinfo=UTC))
+    get = sign_in(client, "rahul")
+
+    def ids(**dates):
+        return [t["trip_id"] for t in get("/mobile/trips", **dates).json()["items"]]
+
+    assert ids(from_date=DAY, to_date=DAY) == [late]
+    assert ids(from_date="2025-12-26") == [after]
+    assert ids(to_date="2025-12-24") == []
+    assert ids(from_date=DAY, to_date="2025-12-26") == ids() == [after, late]
+    assert get("/mobile/trips", from_date="yesterday").status_code == 422
+
+
+def test_trip_details_without_points_are_those_of_the_phone(db, client, rahul):
+    add_user(db, "boss", "ADMIN")
+    trip = drive(rahul, MORNING)
+    light = sign_in(client, "boss")(f"/trips/{trip}", points=False).json()
+    assert "points" not in light
+    assert light == sign_in(client, "rahul")(f"/mobile/trips/{trip}").json()
+
+
+@pytest.mark.parametrize("role", ["ENGINEER", "MANAGER", "ADMIN"])
+def test_sign_in_tells_the_role(db, client, role):
+    add_user(db, "someone", role)
+    body = {"username": "someone", "password": PASSWORD}
+    assert client.post("/auth/token", json=body).json()["role"] == role
+
+
 def test_manager_sees_only_trips_of_their_regions(db, client, rahul, priya):
     west = Region(region_id=uuid.uuid4(), region_code="WEST", region_name="West")
     db.add(west)
@@ -133,6 +164,7 @@ def test_manager_sees_only_trips_of_their_regions(db, client, rahul, priya):
     page = get("/trips").json()
     assert ([t["trip_id"] for t in page["items"]], page["total"]) == ([theirs], 1)
     assert get(f"/trips/{theirs}").status_code == 200
+    assert get(f"/trips/{other}", points=False).status_code == 404
     assert get(f"/trips/{other}").status_code == 404
 
 

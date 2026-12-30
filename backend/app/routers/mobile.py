@@ -2,7 +2,7 @@
 
 import uuid
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Header, Query, Request, Response
@@ -176,9 +176,12 @@ def list_own_trips(
     db: Db,
     limit: Annotated[int, Query(ge=1, le=100)] = 30,
     offset: Annotated[int, Query(ge=0, le=10_000_000)] = 0,
+    from_date: date | None = None,
+    to_date: date | None = None,
 ) -> dict[str, Any]:
+    """Newest first. A trip belongs to the day it started."""
     # One more than asked for tells whether there is another page.
-    query = reports.trips(_own(engineer)).limit(limit + 1).offset(offset)
+    query = reports.trips(_own(engineer), from_date, to_date).limit(limit + 1).offset(offset)
     rows = [dict(row) for row in db.execute(query).mappings()]
     return {"items": rows[:limit], "more": len(rows) > limit}
 
@@ -188,16 +191,7 @@ def get_own_trip(trip_id: uuid.UUID, engineer: CurrentEngineer, db: Db) -> dict[
     trip = db.execute(reports.trip(_own(engineer), trip_id)).mappings().first()
     if trip is None:
         raise ApiError(404, "TRIP_NOT_FOUND", "Trip was not found.")
-    south, west, north, east = db.execute(reports.trip_area(trip_id)).one()
-    return {
-        **trip,
-        **db.execute(reports.trip_point_counts(trip_id)).mappings().one(),
-        # Lets the phone show the right part of the map before it has the route.
-        "area": None if south is None else [[south, west], [north, east]],
-        "map": _map(),
-        "matching": routes.state(db, trip_id),
-        "photos": [dict(row) for row in db.execute(reports.trip_photos(trip_id)).mappings()],
-    }
+    return routes.trip_details(db, trip)
 
 
 def _own_trip(db: Session, engineer: Engineer, trip_id: uuid.UUID) -> TrackingSession:
@@ -307,11 +301,6 @@ def remove_profile_photo(engineer: CurrentEngineer, db: Db) -> None:
         engineer.photo_id = None
 
 
-def _map() -> dict[str, str]:
-    settings = get_settings()
-    return {"tile_url": settings.map_tile_url, "attribution": settings.map_attribution}
-
-
 @router.get("/mobile/trips/{trip_id}/route")
 def get_own_route(
     trip_id: uuid.UUID, engineer: CurrentEngineer, db: Db, original: bool = False
@@ -324,7 +313,7 @@ def get_own_route(
     """
     if _own_session(db, engineer, trip_id) is None:
         raise ApiError(404, "TRIP_NOT_FOUND", "Trip was not found.")
-    return {**routes.drawn(db, trip_id, original=original), "map": _map()}
+    return {**routes.drawn(db, trip_id, original=original), "map": routes.map_source()}
 
 
 def _ingest(

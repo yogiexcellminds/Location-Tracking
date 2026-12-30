@@ -9,6 +9,7 @@ import android.database.sqlite.SQLiteException
 import android.location.Location
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.util.Log
@@ -38,6 +39,7 @@ class Tracker internal constructor(
     private val api = ApiClient(baseUrl, state)
     private val routes = RouteCache(context, box)
     private val photos = Photos(context, box)
+    private val exports = Exports(context)
     private val extrasStore = ExtrasStore(context, box)
     private val engine = SyncEngine(
         outbox, state, api, device,
@@ -77,15 +79,16 @@ class Tracker internal constructor(
         } catch (_: IOException) {
             throw TrackerException("Cannot reach the server. Check your internet connection.")
         }
-        if (account.employeeCode == null) {
+        // An older server does not tell the role.
+        if (account.isPortal && account.role !in PORTAL_ROLES) {
             runCatching { api.signOut(account.refreshToken) }
             throw TrackerException("This account is not set up as an engineer.")
         }
-        routes.clear()
-        photos.clearCopies()
+        clearCopies()
         state.photoId = null
         state.account = account
         signInRequired = false
+        if (account.isPortal) return
         try {
             engine.registerDevice()
             engine.refreshConfiguration()
@@ -98,14 +101,30 @@ class Tracker internal constructor(
 
     fun signOut() {
         val account = state.account ?: return
+        if (account.isPortal) return signOutOfPortal(account)
         stopTracking("LOGOUT")
         recordEvent("USER_LOGGED_OUT")
         // Kept until the queue is empty, so that a sign-out without signal loses nothing.
         state.account = account.copy(signedOut = true)
-        routes.clear()
-        photos.clearCopies()
+        clearCopies()
         changed()
         if (sync() != SyncResult.DONE || state.account != null) SyncJob.schedule(context)
+    }
+
+    /** Nothing waits to be sent, so this works without a connection as well. */
+    private fun signOutOfPortal(account: Account) {
+        state.account = null
+        signInRequired = false
+        clearCopies()
+        changed()
+        runCatching { api.signOut(account.refreshToken) }
+        api.forgetAccess()
+    }
+
+    private fun clearCopies() {
+        routes.clear()
+        photos.clearCopies()
+        exports.clear()
     }
 
     // endregion
@@ -116,6 +135,7 @@ class Tracker internal constructor(
     fun startTracking(travelMode: String) {
         val account = state.account
         if (account?.signedOut != false) throw TrackerException("Sign in first.")
+        if (account.isPortal) throw TrackerException("This account does not record trips.")
         require(travelMode in TRAVEL_MODES)
         val health = Health.read(context)
         if (!health.hasPermissions) {
@@ -211,9 +231,11 @@ class Tracker internal constructor(
     // region Trip history
 
     /** Trips live on the server. Without a connection, `offline` marks the answer from before. */
-    fun trips(offset: Int): JSONObject {
-        val path = "/mobile/trips?offset=$offset"
-        return if (offset == 0) readOrRemember("trips", path) else readTrips(path)
+    fun trips(offset: Int, from: String? = null, to: String? = null): JSONObject {
+        val dates = listOfNotNull(from?.let { "&from_date=$it" }, to?.let { "&to_date=$it" })
+        val path = "/mobile/trips?offset=$offset" + dates.joinToString("")
+        val latest = offset == 0 && dates.isEmpty()
+        return if (latest) readOrRemember("trips", path) else readTrips(path)
     }
 
     fun trip(id: String): JSONObject =
@@ -241,13 +263,52 @@ class Tracker internal constructor(
         throw explained(e)
     }
 
-    private fun explained(e: IOException) = TrackerException(
+    private fun explained(
+        e: IOException,
+        offline: String = "Cannot reach the server. Trips are shown when you are online.",
+    ) = TrackerException(
         when (e) {
             is ApiException -> e.message!!
             is SignInRequiredException -> "Your sign-in has expired. Sign out and sign in again."
-            else -> "Cannot reach the server. Trips are shown when you are online."
+            else -> offline
         },
     )
+
+    // endregion
+    // region Administrators and managers
+
+    /** One request of the pages in lib/src/portal. The server decides what this account may do. */
+    fun portal(method: String, path: String, body: String?): JSONObject =
+        asPortal { api.call(method, path, body?.let(::JSONObject)) }
+
+    /** [path] is that of the picture, and [id] its own, by which it is found again. */
+    fun portalPhoto(path: String, id: String, small: Boolean): ByteArray {
+        val photo = UUID.fromString(id).toString()
+        return asPortal {
+            photos.get(photo, small)
+                ?: api.download("$path?small=$small").also { photos.keepCopy(photo, small, it) }
+        }
+    }
+
+    /** Fetches a report as a file, to be handed to another app. */
+    fun export(body: String, name: String): Uri {
+        val content = asPortal { api.export(JSONObject(body)) }
+        try {
+            return exports.save(name, content)
+        } catch (_: IOException) {
+            throw TrackerException("The phone's storage is full. Free some space and try again.")
+        }
+    }
+
+    private fun <T> asPortal(request: () -> T): T {
+        val account = state.account
+        if (account?.isPortal != true) throw TrackerException("Sign in first.")
+        return try {
+            request()
+        } catch (e: IOException) {
+            throw explained(e, "Cannot reach the server. Check your internet connection.")
+        }
+    }
 
     // endregion
     // region Trip names and photos
@@ -291,7 +352,7 @@ class Tracker internal constructor(
 
     private fun addExtra(kind: ExtraKind, id: String, tripId: String? = null, name: String? = null) {
         val account = state.account
-        if (account?.signedOut != false) throw TrackerException("Sign in first.")
+        if (account?.signedOut != false || account.isPortal) throw TrackerException("Sign in first.")
         try {
             extrasStore.add(account.username, kind, id, tripId, name)
                 .filter { it != id }.forEach(photos::delete)
@@ -431,7 +492,9 @@ class Tracker internal constructor(
     }
 
     private fun add(kind: Kind, id: String, sessionId: String?, payload: JSONObject): Boolean {
-        val owner = state.account?.username ?: return false
+        val account = state.account ?: return false
+        if (account.isPortal) return true
+        val owner = account.username
         val stored = try {
             outbox.add(owner, kind, id, sessionId, payload)
             true
@@ -496,6 +559,7 @@ class Tracker internal constructor(
     // region Sync and status
 
     fun sync(): SyncResult {
+        if (state.account?.isPortal == true) return SyncResult.DONE
         val result = engine.sync()
         signInRequired = result == SyncResult.SIGN_IN_REQUIRED && state.account != null
         changed()
@@ -518,6 +582,7 @@ class Tracker internal constructor(
             "signedIn" to (account != null && !account.signedOut),
             "displayName" to account?.displayName,
             "employeeCode" to account?.employeeCode,
+            "role" to account?.role,
             "photoId" to state.photoId,
             "extras" to extrasStore.all(owner).map {
                 mapOf(
@@ -564,6 +629,7 @@ class Tracker internal constructor(
 
     companion object {
         private const val TAG = "Tracker"
+        private val PORTAL_ROLES = listOf("ADMIN", "MANAGER")
         val TRAVEL_MODES = listOf("WALKING", "RUNNING", "DRIVING")
         private const val INTERRUPTION_MS = 3 * 60_000L
 

@@ -15,7 +15,12 @@ data class Account(
     val refreshToken: String,
     /** Signed out by the engineer, but kept until the remaining records have been uploaded. */
     val signedOut: Boolean = false,
-)
+    /** ADMIN, MANAGER or ENGINEER. Null in a sign-in stored before version 0.11.0. */
+    val role: String? = null,
+) {
+    /** Looks after engineers and records no trips, so nothing is ever kept or sent for it. */
+    val isPortal get() = employeeCode == null
+}
 
 data class ActiveSession(
     val id: String,
@@ -54,6 +59,7 @@ class LocalState(context: Context, private val box: SecretBox) {
                 if (json.isNull("employee_code")) null else json.getString("employee_code"),
                 json.getString("refresh_token"),
                 json.getBoolean("signed_out"),
+                json.optString("role").ifEmpty { null },
             )
         }
         set(value) = put(
@@ -65,6 +71,7 @@ class LocalState(context: Context, private val box: SecretBox) {
                     .put("employee_code", it.employeeCode ?: JSONObject.NULL)
                     .put("refresh_token", it.refreshToken)
                     .put("signed_out", it.signedOut)
+                    .put("role", it.role)
                 Base64.encodeToString(box.seal(json.toString().toByteArray()), Base64.NO_WRAP)
             },
         )

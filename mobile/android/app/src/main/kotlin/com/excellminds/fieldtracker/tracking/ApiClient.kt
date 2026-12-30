@@ -24,7 +24,13 @@ class ApiClient(private val baseUrl: String, private val state: LocalState) {
             reply.getString("display_name"),
             if (reply.isNull("employee_code")) null else reply.getString("employee_code"),
             reply.getString("refresh_token"),
+            role = reply.optString("role").takeIf { it in ROLES },
         )
+    }
+
+    /** The next request needs an account again. */
+    fun forgetAccess() {
+        accessToken = null
     }
 
     fun signOut(refreshToken: String) {
@@ -51,6 +57,15 @@ class ApiClient(private val baseUrl: String, private val state: LocalState) {
         val reply = exchange("GET", path, null, null, token)
         // A Wi-Fi sign-in page is not a photo.
         if (reply.type?.startsWith("image/") != true) throw unexpected(reply.status)
+        reply.content
+    }
+
+    /** A report as a file. */
+    fun export(body: JSONObject): ByteArray = withToken { token ->
+        val content = body.toString().toByteArray()
+        val reply = exchange("POST", "/exports", content, "application/json", token)
+        // Nor is it a report.
+        if (reply.type == null || reply.type.startsWith("text/html")) throw unexpected(reply.status)
         reply.content
     }
 
@@ -149,5 +164,6 @@ class ApiClient(private val baseUrl: String, private val state: LocalState) {
 
     private companion object {
         const val PIECE_BYTES = 16 * 1024
+        val ROLES = listOf("ADMIN", "MANAGER", "ENGINEER")
     }
 }

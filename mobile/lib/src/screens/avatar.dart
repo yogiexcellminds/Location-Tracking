@@ -5,9 +5,18 @@ import 'package:material_ui/material_ui.dart';
 
 import '../tracking/tracker_platform.dart';
 
+/// [path] is where the server has somebody else's picture, and null for the engineer's own.
+typedef PhotoKey = ({String id, bool small, String? path});
+
 /// The phone keeps the files, so this only has to live as long as the picture is on screen.
-final photoProvider = FutureProvider.autoDispose.family<Uint8List, ({String id, bool small})>(
-  (ref, photo) => ref.read(trackerPlatformProvider).photo(photo.id, small: photo.small),
+final photoProvider = FutureProvider.autoDispose.family<Uint8List, PhotoKey>(
+  (ref, photo) {
+    final tracker = ref.read(trackerPlatformProvider);
+    return switch (photo.path) {
+      final path? => tracker.portalPhoto(path, photo.id, small: photo.small),
+      null => tracker.photo(photo.id, small: photo.small),
+    };
+  },
   // Without a connection there is no use in asking over and over.
   retry: (_, _) => null,
 );
@@ -36,6 +45,7 @@ class Avatar extends ConsumerWidget {
     required this.name,
     required this.employeeCode,
     required this.photoId,
+    this.photoPath,
     this.radius = 18,
     super.key,
   });
@@ -43,12 +53,13 @@ class Avatar extends ConsumerWidget {
   final String name;
   final String employeeCode;
   final String? photoId;
+  final String? photoPath;
   final double radius;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final picture = switch (photoId) {
-      final id? => ref.watch(photoProvider((id: id, small: radius < 40))).value,
+      final id? => ref.watch(photoProvider((id: id, small: radius < 40, path: photoPath))).value,
       null => null,
     };
     return CircleAvatar(

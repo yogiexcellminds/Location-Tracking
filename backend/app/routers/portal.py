@@ -133,7 +133,7 @@ def me(user: PortalUser, db: Db) -> dict[str, Any]:
         "display_name": user.display_name,
         "role": "ADMIN" if is_admin(user) else "MANAGER",
         "timezone": settings.org_timezone,
-        "map": {"tile_url": settings.map_tile_url, "attribution": settings.map_attribution},
+        "map": routes.map_source(),
         "regions": _rows(db, visible_regions),
         "engineers": _rows(db, visible_engineers),
         "alert_types": list(alert_rules.SEVERITY),
@@ -223,11 +223,14 @@ def list_trips(user: PortalUser, db: Db, query: Annotated[PageQuery, Query()]) -
 
 
 @router.get("/trips/{trip_id}")
-def get_trip(trip_id: uuid.UUID, user: PortalUser, db: Db) -> dict[str, Any]:
+def get_trip(trip_id: uuid.UUID, user: PortalUser, db: Db, points: bool = True) -> dict[str, Any]:
+    """With every recorded point, or without them as the phone app shows a trip."""
     who = scope.engineers(user)
     trip = db.execute(reports.trip(who, trip_id)).mappings().first()
     if trip is None:
         raise ApiError(404, "TRIP_NOT_FOUND", "Trip was not found.")
+    if not points:
+        return routes.trip_details(db, trip)
     return {
         **trip,
         "points": routes.add_lines(db, _rows(db, reports.trip_points(who, trip_id))),

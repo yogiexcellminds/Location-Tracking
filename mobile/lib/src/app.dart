@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'portal/portal_home.dart';
 import 'screens/home_screen.dart';
 import 'screens/sign_in_screen.dart';
 import 'theme.dart';
@@ -49,7 +50,11 @@ class _RootState extends ConsumerState<_Root> {
     final status = ref.watch(trackerStatusProvider);
     return switch (status) {
       AsyncValue(:final value?) =>
-        value.signedIn ? HomeScreen(status: value) : const SignInScreen(),
+        !value.signedIn
+            ? const SignInScreen()
+            : value.isPortal
+            ? PortalHome(status: value)
+            : HomeScreen(status: value),
       AsyncValue(hasError: true) => const Scaffold(
         body: Center(child: Text('The tracker could not be started. Restart the app.')),
       ),

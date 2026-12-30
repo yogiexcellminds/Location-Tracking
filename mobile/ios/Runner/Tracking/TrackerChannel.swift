@@ -38,7 +38,17 @@ final class TrackerChannel: NSObject {
         await tracker.checkHealth("app_opened")
         tracker.resumeIfActive()
       case "trips":
-        reply = try await tracker.trips(offset: arguments["offset"] as? Int ?? 0)
+        reply = try await tracker.trips(
+          offset: arguments["offset"] as? Int ?? 0, from: arguments["from"] as? String,
+          to: arguments["to"] as? String)
+      case "portal":
+        reply = try await tracker.portal(
+          text("method"), text("path"), arguments["body"] as? String)
+      case "portalPhoto":
+        let small = arguments["small"] as? Bool ?? false
+        reply = FlutterStandardTypedData(
+          bytes: try await tracker.portalPhoto(text("path"), id, small: small))
+      case "export": share(try await tracker.export(text("body"), name: text("name")))
       case "trip": reply = try await tracker.trip(id)
       case "tripRoute":
         reply = try await tracker.tripRoute(id, version: arguments["version"] as? String)
@@ -69,6 +79,18 @@ final class TrackerChannel: NSObject {
       result(
         FlutterError(code: "unexpected", message: "Something went wrong. Try again.", details: nil))
     }
+  }
+
+  private func share(_ file: URL) {
+    let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+    guard var top = scene?.keyWindow?.rootViewController else { return }
+    while let next = top.presentedViewController { top = next }
+    let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+    // An iPad shows it beside something.
+    sheet.popoverPresentationController?.sourceView = top.view
+    sheet.popoverPresentationController?.sourceRect = CGRect(
+      x: top.view.bounds.midX, y: top.view.bounds.midY, width: 1, height: 1)
+    top.present(sheet, animated: true)
   }
 
   private func openSettings(_ tracker: Tracker, _ target: String) {

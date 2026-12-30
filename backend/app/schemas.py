@@ -34,6 +34,8 @@ class Tokens(AccessToken):
     refresh_token: str
     display_name: str
     employee_code: str | None
+    # What the phone app offers. The server checks it again on every request.
+    role: str | None
 
 
 class DeviceRegistration(BaseModel):

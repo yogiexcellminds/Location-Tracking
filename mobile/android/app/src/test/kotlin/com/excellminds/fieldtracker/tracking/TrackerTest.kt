@@ -50,6 +50,8 @@ private class FakeApi : Dispatcher() {
     @Volatile var oldServer = false
     @Volatile var footInterval: Int? = null
     @Volatile var photosFail = false
+    /** Of an account that is not an engineer. */
+    @Volatile var role: String? = null
     @Volatile var photoError: String? = null
     val methods = CopyOnWriteArrayList<String>()
 
@@ -70,7 +72,7 @@ private class FakeApi : Dispatcher() {
                 "access_token" to "access-$acceptedToken",
                 "refresh_token" to "refresh-${body.getString("username")}",
                 "display_name" to body.getString("username"),
-                "employee_code" to "E-1",
+                *if (role == null) arrayOf("employee_code" to "E-1") else arrayOf("role" to role!!),
             )
             path == "/auth/refresh" ->
                 if (sessionExpired) error(401, "INVALID_REFRESH_TOKEN")
@@ -103,6 +105,10 @@ private class FakeApi : Dispatcher() {
             photo && photoError != null -> error(409, photoError!!)
             photo || request.method == "PATCH" && path.startsWith("/mobile/trips/") ||
                 request.method == "DELETE" -> MockResponse().setResponseCode(204)
+            path == "/exports" -> MockResponse().setHeader("Content-Type", "text/csv").setBody("a,b")
+            path.startsWith("/trips/") && "/photos/" in path ->
+                MockResponse().setHeader("Content-Type", "image/jpeg").setBody("of a trip")
+            path == "/me" -> json("role" to role!!)
             path.startsWith("/mobile/photos/") ->
                 MockResponse().setHeader("Content-Type", "image/jpeg").setBody("from server")
             path.startsWith("/mobile/trips") -> json("path" to path)
@@ -702,5 +708,81 @@ class TrackerTest {
         val recent = JSONArray(tracker.status()["recentTrips"] as String)
         assertEquals(1, recent.length())
         assertTrue(recent.getJSONObject(0).getLong("endedAt") > 0)
+    }
+
+    @Test
+    fun `an administrator signs in without becoming part of tracking`() {
+        api.role = "ADMIN"
+        tracker.signIn("Boss", "pw")
+        assertEquals("ADMIN", tracker.status()["role"])
+        assertNull(tracker.status()["employeeCode"])
+        assertThrows(TrackerException::class.java) { tracker.startTracking("DRIVING") }
+        assertThrows(TrackerException::class.java) { tracker.renameTrip(TRIP, "Name") }
+        tracker.log("ERROR", "TEST", "Not kept")
+        tracker.sync()
+        assertEquals("only the sign-in", listOf("/auth/token"), api.paths())
+        assertEquals(0, tracker.status()["pending"])
+
+        assertEquals("ADMIN", newTracker().portal("GET", "/me", null).getString("role"))
+        assertEquals("ADMIN", newTracker().status()["role"])
+    }
+
+    @Test
+    fun `an administrator signs out without a connection`() {
+        api.role = "MANAGER"
+        tracker.signIn("Boss", "pw")
+        api.online = false
+        tracker.signOut()
+        assertEquals(false, tracker.status()["signedIn"])
+        assertNull(tracker.state.account)
+        assertThrows(TrackerException::class.java) { tracker.portal("GET", "/me", null) }
+    }
+
+    @Test
+    fun `a server that does not tell the role lets only engineers in`() {
+        api.role = "SOMETHING_ELSE"
+        assertThrows(TrackerException::class.java) { tracker.signIn("Boss", "pw") }
+        assertNull(tracker.state.account)
+        assertTrue("/auth/logout" in api.paths())
+    }
+
+    @Test
+    fun `an engineer cannot use the pages of administrators`() {
+        tracker.signIn("Asha", "pw")
+        assertThrows(TrackerException::class.java) { tracker.portal("GET", "/me", null) }
+        assertThrows(TrackerException::class.java) { tracker.export("{}", "daily-distance.csv") }
+    }
+
+    @Test
+    fun `what an administrator saw leaves the phone at the sign-out`() {
+        api.role = "ADMIN"
+        tracker.signIn("Boss", "pw")
+        val path = "/trips/$TRIP/photos/$PHOTO"
+        repeat(2) { assertEquals("of a trip", String(tracker.portalPhoto(path, PHOTO, true))) }
+        assertEquals("the second one is a copy", 1, api.paths().count { it == "$path?small=true" })
+        val export = app.cacheDir.resolve("exports/daily.csv")
+        runCatching { tracker.export("{}", "daily.csv") } // Needs a provider, which tests lack.
+        assertEquals("a,b", export.readText())
+        assertThrows(IllegalArgumentException::class.java) { tracker.export("{}", "../daily.csv") }
+        tracker.signOut()
+        assertTrue(!export.exists())
+        assertTrue(app.cacheDir.resolve("photos").listFiles().isNullOrEmpty())
+    }
+
+    @Test
+    fun `trips of chosen dates are asked for and not taken for the latest`() {
+        tracker.signIn("Asha", "pw")
+        tracker.trips(0)
+        tracker.trips(0, "2026-12-01", "2026-12-02")
+        val path = "/mobile/trips?offset=0&from_date=2026-12-01&to_date=2026-12-02"
+        assertEquals(path, api.paths().last())
+        server.shutdown()
+        assertEquals("/mobile/trips?offset=0", tracker.trips(0).getString("path"))
+        assertThrows(TrackerException::class.java) { tracker.trips(0, "2026-12-01", "2026-12-02") }
+    }
+
+    private companion object {
+        const val TRIP = "7b0b7f3e-6f0e-4b58-9f0e-0d3f5f0c0a01"
+        const val PHOTO = "7b0b7f3e-6f0e-4b58-9f0e-0d3f5f0c0a02"
     }
 }

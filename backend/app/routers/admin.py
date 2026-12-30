@@ -24,7 +24,7 @@ from app.models import (
     Role,
     User,
 )
-from app.security import hash_password, require_admin
+from app.security import hash_password, require_admin, role
 from app.services import policy
 from app.services.policy import TrackingPolicy
 
@@ -153,18 +153,13 @@ def put_policy(body: TrackingPolicy, request: Request, user: Admin, db: Db) -> T
 # Users
 
 
-def _role(user: User) -> str | None:
-    codes = {role.role_code for role in user.roles}
-    return next((code for code in ("ADMIN", "MANAGER", "ENGINEER") if code in codes), None)
-
-
 def _user_out(user: User, region_ids: list[uuid.UUID]) -> dict[str, Any]:
     engineer = user.engineer
     return {
         "user_id": user.user_id,
         "username": user.username,
         "display_name": user.display_name,
-        "role": _role(user),
+        "role": role(user),
         "status": user.status,
         "employee_code": engineer.employee_code if engineer else None,
         "engineer_type": engineer.engineer_type if engineer else None,
@@ -260,7 +255,7 @@ def change_user(
     profile = {k: sent[k] for k in ("employee_code", "engineer_type", "region_id") if k in sent}
     if profile and user.engineer is None:
         raise ApiError(422, "NOT_AN_ENGINEER", "This account is not an engineer.")
-    if "region_ids" in sent and _role(user) != "MANAGER":
+    if "region_ids" in sent and role(user) != "MANAGER":
         raise ApiError(422, "NOT_A_MANAGER", "This account is not a manager.")
     # Also ensures that one administrator always remains.
     if sent.get("status") == "DISABLED" and user.user_id == actor.user_id:

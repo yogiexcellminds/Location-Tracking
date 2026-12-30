@@ -446,6 +446,65 @@ final class TrackerTests: XCTestCase {
     XCTAssertTrue(recent.contains("endedAt"))
   }
 
+  func testAnAdministratorSignsInWithoutBecomingPartOfTracking() async throws {
+    FakeServer.role = "ADMIN"
+    try await tracker.signIn(username: "Boss", password: "pw")
+    XCTAssertEqual(tracker.status()["role"] as? String, "ADMIN")
+    XCTAssertNil(tracker.status()["employeeCode"] as? String)
+    do {
+      try await tracker.startTracking("DRIVING")
+      XCTFail("an administrator is not tracked")
+    } catch is TrackerFailure {}
+    XCTAssertThrowsError(try tracker.renameTrip("trip", "Name"))
+    tracker.log("ERROR", "TEST", "Not kept")
+    await tracker.uploadNow()
+    XCTAssertEqual(store.pendingCount("boss"), 0)
+    XCTAssertEqual(FakeServer.requests.map(\.path), ["POST /auth/token"])
+
+    try open()
+    let answer = try await tracker.portal("GET", "/me", nil)
+    XCTAssertTrue(answer.contains("ADMIN"))
+  }
+
+  func testAnAdministratorSignsOutWithoutAConnection() async throws {
+    FakeServer.role = "MANAGER"
+    try await tracker.signIn(username: "Boss", password: "pw")
+    let file = try await tracker.export("{}", name: "../daily.csv")
+    XCTAssertEqual(file.deletingLastPathComponent().lastPathComponent, "exports")
+    XCTAssertTrue(FileManager.default.fileExists(atPath: file.path))
+    FakeServer.offline = true
+    try await tracker.signOut()
+    XCTAssertNil(accounts.account)
+    XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+  }
+
+  func testOnlyKnownRolesMaySignIn() async throws {
+    accounts.account = nil
+    do {
+      try await tracker.signIn(username: "Boss", password: "pw")
+      XCTFail("the server did not tell a role")
+    } catch is TrackerFailure {}
+    XCTAssertNil(accounts.account)
+  }
+
+  func testAnEngineerCannotUseThePagesOfAdministrators() async throws {
+    do {
+      _ = try await tracker.portal("GET", "/me", nil)
+      XCTFail("an engineer is not an administrator")
+    } catch is TrackerFailure {}
+  }
+
+  func testTripsOfChosenDatesAreNotTakenForTheLatest() async throws {
+    _ = try await tracker.trips(offset: 0)
+    _ = try await tracker.trips(offset: 0, from: "2026-12-01", to: "2026-12-02")
+    FakeServer.offline = true
+    _ = try await tracker.trips(offset: 0)
+    do {
+      _ = try await tracker.trips(offset: 0, from: "2026-12-01", to: "2026-12-02")
+      XCTFail("there is no copy of these")
+    } catch is TrackerFailure {}
+  }
+
   func testAPhotoIsDrawnAsASmallJpeg() throws {
     let noise = Data((0..<1600 * 1200 * 4).map { _ in UInt8.random(in: 0...255) })
     let drawn = try XCTUnwrap(Photos.jpeg(rgba: noise, width: 1600, height: 1200))
@@ -484,6 +543,8 @@ private final class FakeServer: URLProtocol {
   nonisolated(unsafe) static var page = false
   nonisolated(unsafe) static var refusePoints = false
   nonisolated(unsafe) static var photoStatus = 204
+  /// Of an account that is not an engineer.
+  nonisolated(unsafe) static var role: String?
 
   static func reset() {
     requests = []
@@ -491,6 +552,7 @@ private final class FakeServer: URLProtocol {
     page = false
     refusePoints = false
     photoStatus = 204
+    role = nil
   }
 
   override class func canInit(with _: URLRequest) -> Bool { true }
@@ -512,6 +574,10 @@ private final class FakeServer: URLProtocol {
     var reply: [String: Any] = [:]
     switch path {
     case "POST /auth/refresh": reply = ["access_token": "access"]
+    case "POST /auth/token":
+      reply = ["access_token": "access", "refresh_token": "new", "display_name": "Boss"]
+      if let role = Self.role { reply["role"] = role }
+    case "GET /me": reply = ["role": Self.role ?? ""]
     case "GET /mobile/configuration":
       reply = ["interval_seconds": 60, "interval_options": [5, 60]]
     default:

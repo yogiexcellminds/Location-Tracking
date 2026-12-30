@@ -75,9 +75,15 @@ class FakeTracker implements TrackerPlatform {
   @override
   Future<void> refresh() async {}
   @override
-  Future<TripPage> trips({int offset = 0}) async {
-    await _record('trips $offset');
-    final rest = history.skip(offset);
+  Future<TripPage> trips({int offset = 0, String? from, String? to}) async {
+    await _record(['trips $offset', ?from, ?to].join(' '));
+    final rest = history
+        .where((trip) {
+          final day = trip.startedAt.toIso8601String().substring(0, 10);
+          return (from == null || day.compareTo(from) >= 0) &&
+              (to == null || day.compareTo(to) <= 0);
+        })
+        .skip(offset);
     return TripPage(rest.take(pageSize).toList(), more: rest.length > pageSize, offline: offline);
   }
 
@@ -103,6 +109,33 @@ class FakeTracker implements TrackerPlatform {
     return TripRoute(lines, mapSource, onRoads: onRoads, matching: matching);
   }
 
+  /// Answers for administrators and managers by method and path, without what follows a "?".
+  final answers =
+      <String, Object? Function(Map<String, String> query, Map<String, Object?>? body)>{};
+
+  @override
+  Future<Map<String, Object?>> portal(
+    String method,
+    String path, [
+    Map<String, Object?>? body,
+  ]) async {
+    await _record('$method $path${body == null ? '' : ' ${jsonEncode(body)}'}');
+    final uri = Uri.parse(path);
+    final answer = answers['$method ${uri.path}'];
+    if (answer == null) throw TrackerException('No answer for $method ${uri.path}');
+    return jsonDecode(jsonEncode(answer(uri.queryParameters, body))) as Map<String, Object?>;
+  }
+
+  @override
+  Future<Uint8List> portalPhoto(String path, String id, {required bool small}) async {
+    calls.add('picture $path');
+    return onePixel;
+  }
+
+  @override
+  Future<void> export(Map<String, Object?> body, String name) =>
+      _record('export $name ${jsonEncode(body)}');
+
   @override
   Future<void> openSettings(SettingsTarget target) => _record('open ${target.name}');
   @override
@@ -124,6 +157,7 @@ Widget testApp(FakeTracker tracker, {PickPhoto? pick}) => ProviderScope(
 TrackerStatus status({
   bool iphone = false,
   bool signedIn = true,
+  String? role,
   DateTime? sessionStartedAt,
   DateTime? lastPointAt,
   bool serviceRunning = true,
@@ -145,7 +179,8 @@ TrackerStatus status({
   iphone: iphone,
   signedIn: signedIn,
   displayName: 'Asha Patil',
-  employeeCode: 'SE-104',
+  employeeCode: role == null ? 'SE-104' : null,
+  role: role ?? 'ENGINEER',
   photoId: photoId,
   extras: extras,
   recentTrips: recentTrips,
