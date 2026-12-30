@@ -18,6 +18,29 @@ String durationText(Duration duration) {
   return minutes < 60 ? '$minutes min' : '${minutes ~/ 60} h ${minutes % 60} min';
 }
 
+/// The distance and duration of a trip on one line. During a trip both are still growing.
+String tripSummary(Trip trip) => switch (trip.endedAt) {
+  final ended? =>
+    '${_km(trip) ?? _distanceFollows} • ${durationText(ended.difference(trip.startedAt))}',
+  null => 'In progress',
+};
+
+class TripIcon extends StatelessWidget {
+  const TripIcon({this.size = 52, super.key});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => RoundIcon(
+    RouteIcon(size: size * 0.54),
+    tone: (
+      strong: Brand.amber,
+      soft: Theme.of(context).brightness == Brightness.light ? Brand.charcoal : Brand.charcoalSoft,
+    ),
+    size: size,
+  );
+}
+
 /// One trip in a list.
 class TripCard extends StatelessWidget {
   const TripCard({
@@ -47,11 +70,7 @@ class TripCard extends StatelessWidget {
             padding: const EdgeInsets.all(16),
             child: Row(
               children: [
-                RoundIcon(
-                  const RouteIcon(size: 28, color: Color(0xFF06B6D4)),
-                  tone: tones.cyan,
-                  size: 52,
-                ),
+                const TripIcon(),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(
@@ -76,7 +95,7 @@ class TripCard extends StatelessWidget {
                           Pill(
                             _km(trip) ?? _distanceFollows,
                             icon: const RouteIcon(size: 16),
-                            tone: tones.cyan,
+                            tone: tones.accent,
                           ),
                           if (ended == null)
                             Pill('In progress', tone: tones.good)
@@ -84,7 +103,7 @@ class TripCard extends StatelessWidget {
                             Pill(
                               durationText(ended.difference(trip.startedAt)),
                               icon: const Icon(Icons.schedule),
-                              tone: tones.cyan,
+                              tone: tones.accent,
                             ),
                         ],
                       ),
@@ -214,7 +233,7 @@ class _Tile extends StatelessWidget {
                       ),
                       if (dot) ...[
                         const SizedBox(width: 8),
-                        const Icon(Icons.circle, size: 9, color: Brand.cyan),
+                        const Icon(Icons.circle, size: 9, color: Brand.amber),
                       ],
                     ],
                   ),

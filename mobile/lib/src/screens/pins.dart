@@ -14,7 +14,7 @@ class RouteIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) => CustomPaint(
     size: Size.square(size),
-    painter: _RoutePainter(color ?? IconTheme.of(context).color ?? Brand.cyan),
+    painter: _RoutePainter(color ?? IconTheme.of(context).color ?? Brand.amber),
   );
 }
 
@@ -61,34 +61,6 @@ class _RoutePainter extends CustomPainter {
   bool shouldRepaint(_RoutePainter old) => old.color != color;
 }
 
-/// A place that is crossed out: no location is recorded.
-class PinOff extends StatelessWidget {
-  const PinOff({super.key});
-
-  @override
-  Widget build(BuildContext context) => CustomPaint(
-    foregroundPainter: const _Slash(),
-    child: Icon(Icons.location_on_outlined, size: 56, color: Tones.of(context).off.strong),
-  );
-}
-
-class _Slash extends CustomPainter {
-  const _Slash();
-
-  @override
-  void paint(Canvas canvas, Size size) => canvas.drawLine(
-    Offset(size.width * 0.12, size.height * 0.14),
-    Offset(size.width * 0.88, size.height * 0.86),
-    Paint()
-      ..color = const Color(0xFFF87171)
-      ..strokeWidth = 3.5
-      ..strokeCap = StrokeCap.round,
-  );
-
-  @override
-  bool shouldRepaint(_Slash old) => false;
-}
-
 /// The glowing sign of the app: a place with rings around its foot.
 class GlowingPin extends StatelessWidget {
   const GlowingPin({super.key});
@@ -111,7 +83,7 @@ class _GlowingPainter extends CustomPainter {
       ..cubicTo(83, 54, 70, 70, x, 94)
       ..close();
     Paint stroke(double width, double alpha) => Paint()
-      ..color = Brand.cyan.withValues(alpha: alpha)
+      ..color = Brand.amber.withValues(alpha: alpha)
       ..style = PaintingStyle.stroke
       ..strokeWidth = width
       ..strokeJoin = StrokeJoin.round;

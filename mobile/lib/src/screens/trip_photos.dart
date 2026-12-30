@@ -42,7 +42,7 @@ class TripPhotos extends ConsumerWidget {
                 const SizedBox(width: 10),
                 Pill(
                   photos.isEmpty ? '0 photos' : '${photos.length} of $maxTripPhotos',
-                  tone: photos.isEmpty ? null : Tones.of(context).cyan,
+                  tone: photos.isEmpty ? null : Tones.of(context).accent,
                 ),
               ],
             ),
@@ -70,22 +70,52 @@ class TripPhotos extends ConsumerWidget {
               ExtraProgress(extra),
             if (folder == null && photos.isNotEmpty) const SizedBox(height: 12),
             if (folder == null)
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  backgroundColor: colors.primary.withValues(alpha: 0.07),
-                  side: BorderSide(color: colors.primary.withValues(alpha: 0.4), width: 1.5),
+              CustomPaint(
+                foregroundPainter: _Dashes(colors.outline),
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(side: BorderSide.none),
+                  icon: const Icon(Icons.photo_camera_outlined),
+                  label: const Text('Add photo'),
+                  onPressed: photos.length >= maxTripPhotos
+                      ? null
+                      : () => addPhoto(context, ref, tripId: tripId),
                 ),
-                icon: const Icon(Icons.photo_camera_outlined),
-                label: const Text('Add photo'),
-                onPressed: photos.length >= maxTripPhotos
-                    ? null
-                    : () => addPhoto(context, ref, tripId: tripId),
               ),
           ],
         ),
       ),
     );
   }
+}
+
+/// A dashed line around a pill.
+class _Dashes extends CustomPainter {
+  const _Dashes(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final edge = Path()
+      ..addRRect(
+        RRect.fromRectAndRadius(
+          (Offset.zero & size).deflate(0.75),
+          Radius.circular(size.height / 2),
+        ),
+      );
+    final brush = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.5;
+    for (final part in edge.computeMetrics()) {
+      for (var at = 0.0; at < part.length; at += 10) {
+        canvas.drawPath(part.extractPath(at, at + 6), brush);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Dashes old) => old.color != color;
 }
 
 class _Thumbnail extends ConsumerWidget {

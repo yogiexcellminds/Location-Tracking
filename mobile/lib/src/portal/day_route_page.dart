@@ -250,7 +250,7 @@ class _DayRoutePageState extends ConsumerState<DayRoutePage> {
                       point: place,
                       width: 34,
                       height: 34,
-                      child: const _Dot(Icons.navigation, Brand.navy),
+                      child: const _Dot(Icons.navigation, Brand.charcoal),
                     ),
                 ],
               ),

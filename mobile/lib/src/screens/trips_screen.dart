@@ -111,19 +111,7 @@ class _TripsScreenState extends ConsumerState<TripsScreen> {
     return Scaffold(
       appBar: AppBar(
         leading: BackButton(onPressed: widget.onBack),
-        title: const Column(
-          children: [
-            Text('My trips'),
-            Text(
-              appName,
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w400,
-                color: Color(0xFFA9B8D0),
-              ),
-            ),
-          ],
-        ),
+        title: const Text('My trips'),
         actions: [
           IconButton(
             tooltip: 'Refresh',
@@ -345,7 +333,7 @@ class _TripScreenState extends ConsumerState<TripScreen> {
       appBar: AppBar(title: const Text('Trip details')),
       bottomNavigationBar: DecoratedBox(
         decoration: BoxDecoration(
-          color: Theme.of(context).cardTheme.color,
+          color: Theme.of(context).scaffoldBackgroundColor,
           border: Border(top: BorderSide(color: Theme.of(context).colorScheme.outlineVariant)),
         ),
         child: SafeArea(

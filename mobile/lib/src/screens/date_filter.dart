@@ -178,9 +178,9 @@ class FilterMenu<T extends Object> extends StatelessWidget {
       child: Container(
         constraints: const BoxConstraints(minHeight: 44),
         padding: const EdgeInsets.only(left: 14, right: 8),
-        decoration: BoxDecoration(
-          color: colors.primary.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(99),
+        decoration: ShapeDecoration(
+          color: Theme.of(context).cardTheme.color,
+          shape: StadiumBorder(side: BorderSide(color: colors.outlineVariant)),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
