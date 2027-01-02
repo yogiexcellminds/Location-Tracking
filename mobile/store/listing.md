@@ -10,25 +10,27 @@ Records work routes, trips and distance for sales and service engineers.
 
 ## Full description
 
-Track Sales records the routes that sales and service engineers travel for work. It is an employee location tracking app: engineers use it with an account from their organisation, and the organisation can see their trips.
+Track Sales records the routes that sales and service engineers travel for work. It is an employee location tracking app: engineers use it with an account from their organisation, and the organisation can see their location and trips while tracking is on.
 
 HOW IT WORKS
-• Tap Start tracking when your work trip begins. A new trip is created automatically.
+• Tap Start tracking when your work trip begins, and choose driving, walking or running. A new trip is created automatically.
 • Your route is recorded while you travel, also when the screen is off or the app is closed.
 • Tap Stop tracking when you finish. The trip is saved with its distance and duration.
 
 FOR ENGINEERS
-• See your own trips, with start, end, distance and duration
+• See your own trips on a map, with activity type, distance and duration
+• Find trips by date, give them a name and add photos
+• Share a finished walk or run as a picture, if you choose to
 • Keep recording without a connection: trips are stored encrypted on the phone and uploaded later
 • Choose how often your location is recorded, from every 5 seconds to every 5 minutes
 • See at a glance whether tracking is on, interrupted or off, and what needs fixing
 
 FOR THE ORGANISATION
-Administrators see all engineers, and managers see the engineers of their own regions, in this app and in a web portal. They see trips, routes on a map, distance reports, and alerts when tracking is interrupted, for example because GPS was turned off.
+Administrators see all engineers, and managers see the engineers of their own regions, in this app and in a web portal. They see live positions while tracking is on, trips, routes on a map, distance reports, and alerts when tracking is interrupted, for example because GPS was turned off.
 
 YOUR LOCATION AND PRIVACY
-• Track Sales collects precise location data to record your work route, measure the distance you travel and tell your organisation when tracking is interrupted, even when the app is closed or not in use.
-• This happens only between Start tracking and Stop tracking.
+• Track Sales collects precise location data to record your work route, show your position to your organisation, measure the distance you travel and tell your organisation when tracking is interrupted, even when the app is closed or not in use.
+• This happens only between Start tracking and Stop tracking, or until you sign out.
 • A notification is shown the whole time tracking is on. The app cannot track in secret.
 • You are asked to agree before the app requests your location.
 • The app shows no ads.
