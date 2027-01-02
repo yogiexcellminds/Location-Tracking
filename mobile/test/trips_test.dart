@@ -96,6 +96,36 @@ void main() {
     expect(find.text('2026-12-25_07-10_RahulB'), findsOneWidget);
   });
 
+  testWidgets('the list says how each trip was made, if that is known', (tester) async {
+    Trip by(String id, TravelMode? mode) => Trip(
+      id: id,
+      name: 'Trip $id',
+      startedAt: DateTime(2026, 12, 25, 7),
+      endedAt: DateTime(2026, 12, 25, 8),
+      distanceM: 5000,
+      intervalSeconds: 10,
+      phone: null,
+      travelMode: mode,
+    );
+    final tracker = FakeTracker(status())
+      ..history = [for (final mode in TravelMode.values) by(mode.name, mode), by('old', null)];
+    await open(tester, tracker);
+    Finder within(String name, Finder what) => find.descendant(
+      of: find.ancestor(of: find.text('Trip $name'), matching: find.byType(Card)),
+      matching: what,
+    );
+    for (final (mode, icon) in [
+      (TravelMode.walking, Icons.directions_walk),
+      (TravelMode.running, Icons.directions_run),
+      (TravelMode.driving, Icons.directions_car_outlined),
+    ]) {
+      expect(within(mode.name, find.text(mode.label)), findsOneWidget);
+      expect(within(mode.name, find.byIcon(icon)), findsOneWidget);
+      expect(within('old', find.text(mode.label)), findsNothing);
+    }
+    expect(within('old', find.text('5.00 km')), findsOneWidget);
+  });
+
   testWidgets('older trips are added below', (tester) async {
     final tracker = FakeTracker(status())
       ..pageSize = 1
