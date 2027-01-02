@@ -179,6 +179,24 @@ class Trip {
         ].join(' ');
 }
 
+/// What follows from the distance and the two times of a finished trip.
+extension TripFigures on Trip {
+  Duration? get duration => endedAt?.difference(startedAt);
+
+  /// Null unless the trip is long enough to say something about its speed.
+  double? get averageKmh => switch ((distanceM, duration)) {
+    (final metres?, final time?) when metres >= 10 && time.inSeconds > 0 =>
+      metres / time.inSeconds * 3.6,
+    _ => null,
+  };
+
+  /// The time for one kilometre.
+  Duration? get pace => switch (averageKmh) {
+    final speed? => Duration(seconds: (3600 / speed).round()),
+    null => null,
+  };
+}
+
 LatLng _latLng(List<Object?> point) =>
     LatLng((point[0]! as num).toDouble(), (point[1]! as num).toDouble());
 

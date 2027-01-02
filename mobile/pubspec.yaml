@@ -1,7 +1,7 @@
 name: fieldtracker
 description: "Track Sales: location tracking for sales and service engineers."
 publish_to: 'none'
-version: 0.12.1+14
+version: 0.13.0+15
 
 environment:
   sdk: ^3.14.4
@@ -27,6 +27,8 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/city.webp
+    # The app's icon, for pictures that are shared.
+    - assets/images/logo.png
   # Made from the portal's copy of Inter, as Flutter cannot read its format.
   fonts:
     - family: Inter

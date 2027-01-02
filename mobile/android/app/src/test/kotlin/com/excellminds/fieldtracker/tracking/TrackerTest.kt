@@ -770,6 +770,18 @@ class TrackerTest {
     }
 
     @Test
+    fun `a shared picture stays for the other app, and not for long`() {
+        tracker.signIn("Asha", "pw")
+        val picture = app.cacheDir.resolve("exports/track-sales-run-2027-01-02.png")
+        runCatching { tracker.fileToShare(picture.name, byteArrayOf(1, 2)) } // Needs a provider.
+        tracker.clearOldFiles()
+        assertEquals(2, picture.length())
+        picture.setLastModified(System.currentTimeMillis() - 2 * 60 * 60 * 1000)
+        tracker.clearOldFiles()
+        assertTrue(!picture.exists())
+    }
+
+    @Test
     fun `trips of chosen dates are asked for and not taken for the latest`() {
         tracker.signIn("Asha", "pw")
         tracker.trips(0)

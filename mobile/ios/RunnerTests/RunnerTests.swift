@@ -55,6 +55,15 @@ final class TrackerTests: XCTestCase {
     try stored(.event).compactMap { $0["event_type"] as? String }
   }
 
+  func testASharedPictureReplacesTheOneBefore() throws {
+    let first = try tracker.fileToShare(Data([1, 2]), name: "track-sales-run-2027-01-01.png")
+    XCTAssertEqual(try Data(contentsOf: first), Data([1, 2]))
+    let second = try tracker.fileToShare(Data([3]), name: "../track-sales-run-2027-01-02.png")
+    XCTAssertEqual(second.deletingLastPathComponent(), first.deletingLastPathComponent())
+    XCTAssertFalse(FileManager.default.fileExists(atPath: first.path))
+    try FileManager.default.removeItem(at: second)
+  }
+
   func testATripIsUploadedInOrder() async throws {
     try await tracker.startTracking("WALKING")
     let start = try XCTUnwrap(tracker.session)

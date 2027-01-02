@@ -64,6 +64,27 @@ commands, through `TrackerChannel.kt` and `lib/src/tracking/tracker_platform.dar
 | `RouteCache.kt` | Keeps the routes of finished trips, so that their maps open at once |
 | `PhoneSettings.kt` | Opens permission prompts and manufacturer settings |
 
+## Sharing a walk or run
+
+A finished walk or run can be shared as a picture from its details, which also open when it is
+stopped. The code is in `lib/src/share/`. It needs no server request of its own.
+
+| File | Role |
+|---|---|
+| `share_screen.dart` | Choice of template and format, the preview, and making the PNG from it |
+| `share_card.dart` | The five templates, laid out at a third of their size in pixels |
+| `share_map.dart` | The route on a dark map, and waiting for the map's background |
+| `route_shape.dart` | The form of a route without a map |
+
+- The shared picture is the preview itself, so a template is changed in one place.
+- `TripFigures` in `trip.dart` works out speed and pace for both the details and the pictures.
+- Calories, steps and elevation are not recorded, so no template shows them.
+- Parts of a route that are not known stay empty. Without the map's background, for example
+  offline, the route is drawn on a plain one.
+- `Exports.kt` and `Tracker.swift` keep the picture where the other app can read it. Android removes
+  it with the next one, at the sign-out, or when the app is opened an hour later; iOS when the
+  share sheet closes.
+
 ## To check on real phones
 
 Emulators and unit tests cannot show how manufacturers treat background apps. Test tracking for a
