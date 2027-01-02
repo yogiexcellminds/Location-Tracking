@@ -38,13 +38,19 @@ String tripSummary(Trip trip) => switch (trip.endedAt) {
 };
 
 class TripIcon extends StatelessWidget {
-  const TripIcon({this.size = 52, super.key});
+  const TripIcon({this.size = 52, this.mode, super.key});
 
   final double size;
 
+  /// Shown instead of a route, if it is known.
+  final TravelMode? mode;
+
   @override
   Widget build(BuildContext context) => RoundIcon(
-    RouteIcon(size: size * 0.54),
+    switch (mode) {
+      final mode? => Icon(modeIcon(mode), size: size * 0.54),
+      null => RouteIcon(size: size * 0.54),
+    },
     tone: (
       strong: Brand.amber,
       soft: Theme.of(context).brightness == Brightness.light ? Brand.charcoal : Brand.charcoalSoft,
@@ -82,7 +88,7 @@ class TripCard extends StatelessWidget {
             padding: const EdgeInsets.all(16),
             child: Row(
               children: [
-                const TripIcon(),
+                TripIcon(mode: trip.travelMode),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(
@@ -94,10 +100,13 @@ class TripCard extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
-                      if (about case final about?)
-                        Text(
-                          about,
-                          style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                      for (final line in [?about, ?trip.travelMode?.label])
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Text(
+                            line,
+                            style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                          ),
                         ),
                       const SizedBox(height: 8),
                       Wrap(
