@@ -10,7 +10,7 @@ Records work routes, trips and distance for sales and service engineers.
 
 ## Full description
 
-Track Sales records the routes that sales and service engineers travel for work. It is an employee location tracking app: engineers use it with an account from their organisation, and the organisation can see their location and trips while tracking is on.
+Track Sales records the routes that sales and service engineers travel for work. It is an employee location tracking app: engineers use it with an account from their organisation, and the organisation can see their trips, and their live position while tracking is on.
 
 HOW IT WORKS
 • Tap Start tracking when your work trip begins, and choose driving, walking or running. A new trip is created automatically.
