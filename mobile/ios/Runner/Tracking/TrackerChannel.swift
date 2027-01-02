@@ -49,6 +49,9 @@ final class TrackerChannel: NSObject {
         reply = FlutterStandardTypedData(
           bytes: try await tracker.portalPhoto(text("path"), id, small: small))
       case "export": share(try await tracker.export(text("body"), name: text("name")))
+      case "sharePicture":
+        let png = (arguments["png"] as? FlutterStandardTypedData)?.data ?? Data()
+        share(try tracker.fileToShare(png, name: text("name")), once: true)
       case "trip": reply = try await tracker.trip(id)
       case "tripRoute":
         reply = try await tracker.tripRoute(id, version: arguments["version"] as? String)
@@ -81,11 +84,18 @@ final class TrackerChannel: NSObject {
     }
   }
 
-  private func share(_ file: URL) {
+  /// `once` removes the file when the other app has it, or when the user picks none.
+  private func share(_ file: URL, once: Bool = false) {
     let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
     guard var top = scene?.keyWindow?.rootViewController else { return }
     while let next = top.presentedViewController { top = next }
     let sheet = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+    if once {
+      sheet.completionWithItemsHandler = { activity, completed, _, _ in
+        // Called without `completed` too when only one app's own page was closed.
+        if completed || activity == nil { try? FileManager.default.removeItem(at: file) }
+      }
+    }
     // An iPad shows it beside something.
     sheet.popoverPresentationController?.sourceView = top.view
     sheet.popoverPresentationController?.sourceRect = CGRect(

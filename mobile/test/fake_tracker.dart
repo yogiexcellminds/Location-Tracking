@@ -98,6 +98,7 @@ class FakeTracker implements TrackerPlatform {
   List<bool> onRoads = [];
   Matching? matching;
   String? routeVersion;
+  MapSource source = mapSource;
 
   /// Holds the route back until it is completed.
   Completer<void>? routeArrives;
@@ -107,7 +108,7 @@ class FakeTracker implements TrackerPlatform {
     await _record('route $id');
     routeVersion = version;
     await routeArrives?.future;
-    return TripRoute(lines, mapSource, onRoads: onRoads, matching: matching);
+    return TripRoute(lines, source, onRoads: onRoads, matching: matching);
   }
 
   /// Answers for administrators and managers by method and path, without what follows a "?".
@@ -136,6 +137,13 @@ class FakeTracker implements TrackerPlatform {
   @override
   Future<void> export(Map<String, Object?> body, String name) =>
       _record('export $name ${jsonEncode(body)}');
+
+  Uint8List? shared;
+  @override
+  Future<void> sharePicture(Uint8List png, String name) {
+    shared = png;
+    return _record('share $name');
+  }
 
   @override
   Future<void> openSettings(SettingsTarget target) => _record('open ${target.name}');

@@ -2,9 +2,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../share/share_screen.dart';
 import '../theme.dart';
 import '../tracking/extra.dart';
 import '../tracking/tracker_platform.dart';
+import '../tracking/tracker_status.dart';
 import '../tracking/trip.dart';
 import '../tracking/trip_names.dart';
 import 'date_filter.dart';
@@ -284,10 +286,21 @@ class _TripScreenState extends ConsumerState<TripScreen> {
       final trip = await ref.read(trackerPlatformProvider).trip(widget.trip.id);
       if (!mounted) return;
       if (!trip.offline) names.loaded([trip], askedAt: askedAt);
+      // The phone knows earlier than the server that the trip has ended.
+      if (trip.endedAt == null && _trip.endedAt != null) return;
       setState(() => _trip = trip);
     } on TrackerException catch (e) {
       if (mounted) setState(() => _error = e.message);
     }
+  }
+
+  /// The trip has ended, and the server does not know all of it yet.
+  bool get _unfinished => _trip.endedAt != null && _trip.distanceM == null;
+
+  void _uploaded(TrackerStatus? before, TrackerStatus? now) {
+    final ended = now != null && (!now.sessionActive || now.sessionId != _trip.id);
+    final complete = _trip.endedAt != null && _trip.distanceM != null;
+    if (ended && !complete && now.pending == 0 && before?.pending != 0) _load();
   }
 
   void _follow(List<Extra> before, List<Extra> now) {
@@ -314,10 +327,10 @@ class _TripScreenState extends ConsumerState<TripScreen> {
   @override
   Widget build(BuildContext context) {
     final trip = _trip;
-    ref.listen(
-      trackerStatusProvider,
-      (before, now) => _follow(before?.value?.extras ?? const [], now.value?.extras ?? const []),
-    );
+    ref.listen(trackerStatusProvider, (before, now) {
+      _follow(before?.value?.extras ?? const [], now.value?.extras ?? const []);
+      _uploaded(before?.value, now.value);
+    });
     final status = ref.watch(trackerStatusProvider).value;
     final extras = status?.extras ?? const <Extra>[];
     final name = ref.watch(tripNamesProvider).of(trip);
@@ -341,14 +354,7 @@ class _TripScreenState extends ConsumerState<TripScreen> {
           minimum: const EdgeInsets.only(bottom: 12),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            child: FilledButton.icon(
-              icon: const Icon(Icons.map_outlined),
-              label: const Text('View map'),
-              onPressed: () => Navigator.push(
-                context,
-                MaterialPageRoute<void>(builder: (_) => TripMapScreen(trip: trip)),
-              ),
-            ),
+            child: _TripActions(trip),
           ),
         ),
       ),
@@ -384,10 +390,69 @@ class _TripScreenState extends ConsumerState<TripScreen> {
             const SizedBox(height: 12),
             TripFacts(trip),
             TripPhotos(tripId: trip.id, photos: photos),
-            if (_error case final error?) Problem(error, onRetry: _load),
+            if (_unfinished && (status?.pending ?? 0) > 0)
+              Notice(
+                Icons.cloud_upload_outlined,
+                'This trip is waiting to be uploaded. Its distance follows after that.',
+                tone: Tones.of(context).accent,
+              )
+            else if (_error case final error?)
+              Problem(error, onRetry: _load),
           ],
         ),
       ),
+    );
+  }
+}
+
+/// A walk or run can be shared once it is complete.
+class _TripActions extends StatelessWidget {
+  const _TripActions(this.trip);
+
+  final Trip trip;
+
+  @override
+  Widget build(BuildContext context) {
+    void open(Widget page) =>
+        Navigator.push(context, MaterialPageRoute<void>(builder: (_) => page));
+    void openMap() => open(TripMapScreen(trip: trip));
+    const mapIcon = Icon(Icons.map_outlined);
+    if (trip.endedAt == null || trip.travelMode?.onFoot != true) {
+      return FilledButton.icon(icon: mapIcon, label: const Text('View map'), onPressed: openMap);
+    }
+    final tooShort = trip.distanceM != null && trip.averageKmh == null;
+    const size = Size(64, 52);
+    const padding = EdgeInsets.symmetric(horizontal: 12);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (tooShort)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 8),
+            child: Text('This trip is too short to share.'),
+          ),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(minimumSize: size, padding: padding),
+                icon: mapIcon,
+                label: const FittedBox(child: Text('View map')),
+                onPressed: openMap,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(minimumSize: size, padding: padding),
+                icon: const Icon(Icons.ios_share),
+                label: const FittedBox(child: Text('Share activity')),
+                onPressed: trip.averageKmh == null ? null : () => open(ShareScreen(trip: trip)),
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

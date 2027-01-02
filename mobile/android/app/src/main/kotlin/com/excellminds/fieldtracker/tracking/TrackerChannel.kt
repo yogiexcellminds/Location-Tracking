@@ -82,6 +82,7 @@ class TrackerChannel(private val activity: Activity, messenger: BinaryMessenger)
             "refresh" -> inBackground(result) {
                 tracker.checkHealth("app_opened")
                 tracker.resumeIfActive()
+                tracker.clearOldFiles()
                 tracker.changed()
             }
             "trips" -> reading(result) {
@@ -98,6 +99,11 @@ class TrackerChannel(private val activity: Activity, messenger: BinaryMessenger)
             }
             "export" -> run(portal, result) {
                 val file = tracker.export(call.argument("body")!!, call.argument("name")!!)
+                main.post { share(file) }
+                null
+            }
+            "sharePicture" -> run(pictures, result) {
+                val file = tracker.fileToShare(call.argument("name")!!, call.argument("png")!!)
                 main.post { share(file) }
                 null
             }

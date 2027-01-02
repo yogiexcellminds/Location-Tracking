@@ -34,6 +34,8 @@
 	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>Take a photo for your profile or a trip.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Save the picture of a walk or run to your photos.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Choose a photo for your profile or a trip.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>

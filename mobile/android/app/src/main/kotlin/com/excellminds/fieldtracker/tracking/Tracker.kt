@@ -293,12 +293,17 @@ class Tracker internal constructor(
     /** Fetches a report as a file, to be handed to another app. */
     fun export(body: String, name: String): Uri {
         val content = asPortal { api.export(JSONObject(body)) }
-        try {
-            return exports.save(name, content)
-        } catch (_: IOException) {
-            throw TrackerException("The phone's storage is full. Free some space and try again.")
-        }
+        return fileToShare(name, content)
     }
+
+    /** Where another app can read [content], until the next one is shared. */
+    fun fileToShare(name: String, content: ByteArray): Uri = try {
+        exports.save(name, content)
+    } catch (_: IOException) {
+        throw TrackerException("The phone's storage is full. Free some space and try again.")
+    }
+
+    fun clearOldFiles() = exports.clearOld()
 
     private fun <T> asPortal(request: () -> T): T {
         val account = state.account

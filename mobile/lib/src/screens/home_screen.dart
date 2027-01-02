@@ -53,20 +53,24 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     super.dispose();
   }
 
-  Future<void> _run(Future<void> Function(TrackerPlatform) action) async {
+  /// Whether it worked. If not, the reason is shown.
+  Future<bool> _run(Future<void> Function(TrackerPlatform) action) async {
     setState(() => _busy = true);
     try {
       await action(ref.read(trackerPlatformProvider));
+      return true;
     } on TrackerException catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.message)));
       }
+      return false;
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  Future<void> _confirm(
+  /// Whether it was confirmed and worked.
+  Future<bool> _confirm(
     String title,
     String text,
     Future<void> Function(TrackerPlatform) action,
@@ -82,7 +86,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ],
       ),
     );
-    if (confirmed == true && mounted) await _run(action);
+    return confirmed == true && mounted && await _run(action);
   }
 
   Future<void> _chooseInterval() async {
@@ -96,11 +100,39 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   void _openTrip() {
+    if (_runningTrip() case final trip?) _show(TripScreen(trip: trip));
+  }
+
+  /// A walk or run ends with its summary, from where it can be shared.
+  Future<void> _stop() async {
+    final running = _runningTrip();
+    final stopped = await _confirm(
+      'Stop tracking',
+      'Your route will no longer be recorded.',
+      (tracker) => tracker.stopTracking(),
+    );
+    if (!stopped || !mounted || running == null || running.travelMode?.onFoot != true) return;
+    _show(
+      TripScreen(
+        trip: Trip(
+          id: running.id,
+          name: running.name,
+          startedAt: running.startedAt,
+          endedAt: DateTime.now(),
+          distanceM: null,
+          intervalSeconds: running.intervalSeconds,
+          phone: null,
+          travelMode: running.travelMode,
+        ),
+      ),
+    );
+  }
+
+  Trip? _runningTrip() {
     final status = widget.status;
     final id = status.sessionId;
-    if (id == null) return;
-    final trip =
-        status.recentTrips.where((trip) => trip.id == id).firstOrNull ??
+    if (id == null) return null;
+    return status.recentTrips.where((trip) => trip.id == id).firstOrNull ??
         Trip(
           id: id,
           name: defaultTripName(status.sessionStartedAt!),
@@ -109,8 +141,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           distanceM: null,
           intervalSeconds: status.intervalSeconds,
           phone: null,
+          travelMode: status.travelMode,
         );
-    _show(TripScreen(trip: trip));
   }
 
   void _show(Widget page) => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => page));
@@ -307,13 +339,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         mode: mode,
         onPickMode: _busy ? null : (mode) => setState(() => _picked = mode),
         onStart: _busy || !status.health.canTrack || mode == null ? null : () => _start(mode),
-        onStop: _busy
-            ? null
-            : () => _confirm(
-                'Stop tracking',
-                'Your route will no longer be recorded.',
-                (tracker) => tracker.stopTracking(),
-              ),
+        onStop: _busy ? null : _stop,
         onChooseInterval: _busy ? null : _chooseInterval,
         onOpenTrip: _openTrip,
       ),

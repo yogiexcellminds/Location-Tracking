@@ -68,9 +68,8 @@ Future<void> addPhoto(BuildContext context, WidgetRef ref, {String? tripId}) asy
   final navigator = Navigator.of(context);
   final tracker = ref.read(trackerPlatformProvider);
   try {
-    final file = await ref.read(pickPhotoProvider)(source);
-    if (file == null) return;
-    final image = await _open(file, checkSize: source == ImageSource.gallery);
+    final image = await pickImage(ref, source);
+    if (image == null) return;
     final photo = await navigator.push(
       MaterialPageRoute<Pixels>(
         fullscreenDialog: true,
@@ -80,11 +79,20 @@ Future<void> addPhoto(BuildContext context, WidgetRef ref, {String? tripId}) asy
     if (photo != null) await tracker.addPhoto(photo, tripId: tripId);
   } on TrackerException catch (e) {
     messenger.showSnackBar(SnackBar(content: Text(e.message)));
+  }
+}
+
+/// The photo that the engineer takes or chooses, or null. Whoever asks for it disposes of it.
+Future<ui.Image?> pickImage(WidgetRef ref, ImageSource source) async {
+  try {
+    final file = await ref.read(pickPhotoProvider)(source);
+    return file == null ? null : await _open(file, checkSize: source == ImageSource.gallery);
   } on PlatformException catch (e) {
-    final text = e.code.startsWith('camera_access')
-        ? 'Allow the camera for this app in the phone\'s settings, or choose a photo instead.'
-        : 'The photo could not be opened. Try again.';
-    messenger.showSnackBar(SnackBar(content: Text(text)));
+    throw TrackerException(
+      e.code.startsWith('camera_access')
+          ? 'Allow the camera for this app in the phone\'s settings, or choose a photo instead.'
+          : 'The photo could not be opened. Try again.',
+    );
   }
 }
 

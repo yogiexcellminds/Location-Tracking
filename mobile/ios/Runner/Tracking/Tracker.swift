@@ -246,7 +246,11 @@ final class Tracker {
   /// does not stay for long.
   func export(_ body: String, name: String) async throws -> URL {
     let fields = try JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any] ?? [:]
-    let content = try await asPortal { try await api.export(fields) }
+    return try fileToShare(try await asPortal { try await api.export(fields) }, name: name)
+  }
+
+  /// Where another app can read `content`, until the next one is shared.
+  func fileToShare(_ content: Data, name: String) throws -> URL {
     let file = Self.exports.appendingPathComponent((name as NSString).lastPathComponent)
     do {
       try? FileManager.default.removeItem(at: Self.exports)

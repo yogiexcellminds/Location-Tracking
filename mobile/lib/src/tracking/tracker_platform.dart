@@ -75,6 +75,9 @@ abstract interface class TrackerPlatform {
   /// Makes a report as a file called [name] and lets the user pick what to do with it.
   Future<void> export(Map<String, Object?> body, String name);
 
+  /// Lets the user pick an app for a finished picture, which is a PNG file called [name].
+  Future<void> sharePicture(Uint8List png, String name);
+
   /// Checks phone settings again and resumes tracking if the phone had stopped it.
   Future<void> refresh();
   Future<void> openSettings(SettingsTarget target);
@@ -168,6 +171,10 @@ class ChannelTrackerPlatform implements TrackerPlatform {
   @override
   Future<void> export(Map<String, Object?> body, String name) =>
       _call('export', {'body': jsonEncode(body), 'name': name});
+
+  @override
+  Future<void> sharePicture(Uint8List png, String name) =>
+      _call('sharePicture', {'png': png, 'name': name});
 
   Future<Map<String, Object?>> _read(String method, Map<String, Object?> arguments) async =>
       jsonDecode((await _call<String>(method, arguments))!) as Map<String, Object?>;

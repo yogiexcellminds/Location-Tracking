@@ -1,3 +1,4 @@
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme.dart';
@@ -9,9 +10,20 @@ const _distanceFollows = 'Distance follows after upload';
 
 /// Null until the server has told it.
 String? _km(Trip trip) => switch (trip.distanceM) {
-  final metres? => '${(metres / 1000).toStringAsFixed(2)} km',
+  final metres? => '${kmText(metres)} km',
   null => null,
 };
+
+// The details of a trip and the pictures made of it show the same figures.
+String kmText(double metres) => (metres / 1000).toStringAsFixed(2);
+String speedText(double kmh) => kmh.toStringAsFixed(1);
+
+/// Such as 49:30 or 1:05:20.
+String clockText(Duration duration) {
+  String two(int number) => '$number'.padLeft(2, '0');
+  final rest = '${two(duration.inMinutes % 60)}:${two(duration.inSeconds % 60)}';
+  return duration.inHours > 0 ? '${duration.inHours}:$rest' : rest.replaceFirst(RegExp('^0'), '');
+}
 
 String durationText(Duration duration) {
   final minutes = (duration.inSeconds / 60).round();
@@ -130,6 +142,7 @@ class TripFacts extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ended = trip.endedAt;
+    final onFoot = trip.travelMode?.onFoot ?? false;
     return Column(
       children: [
         IntrinsicHeight(
@@ -138,11 +151,10 @@ class TripFacts extends StatelessWidget {
             children: [
               _Tile(const RouteIcon(size: 18), 'Distance', _km(trip) ?? '—'),
               const SizedBox(width: 8),
-              _Tile(
-                const Icon(Icons.timer_outlined),
-                'Duration',
-                ended == null ? '—' : durationText(ended.difference(trip.startedAt)),
-              ),
+              _Tile(const Icon(Icons.timer_outlined), 'Duration', switch (trip.duration) {
+                final duration? => onFoot ? clockText(duration) : durationText(duration),
+                null => '—',
+              }),
               const SizedBox(width: 8),
               _Tile(
                 Icon(modeIcon(trip.travelMode ?? TravelMode.driving)),
@@ -159,6 +171,12 @@ class TripFacts extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             child: FactList([
               if (trip.distanceM == null) const Fact('Distance', 'Follows after upload'),
+              if (onFoot) ...[
+                if (trip.averageKmh case final speed?)
+                  Fact('Average speed', '${speedText(speed)} km/h'),
+                if (trip.pace case final pace?) Fact('Average pace', '${clockText(pace)} /km'),
+                Fact('Date', DateFormat.yMMMEd().format(trip.startedAt)),
+              ],
               if (trip.matching case final matching? when matching.matchedDistanceM > 0)
                 Fact('Along roads & paths', '${(matching.distanceM / 1000).toStringAsFixed(2)} km'),
               Fact('Started', timeText(trip.startedAt)),
